@@ -3,6 +3,7 @@ package dev.codetabs.core;
 public final class Options {
     public boolean enabled = true;
     public boolean minimap = true;
+    public boolean bookmarks = true;
     public boolean expanded = true;
     public boolean privateMethods = true;
     public boolean types = true;
@@ -11,13 +12,13 @@ public final class Options {
 
     public Options copy() {
         Options o = new Options();
-        o.enabled = enabled; o.minimap = minimap; o.expanded = expanded;
+        o.enabled = enabled; o.minimap = minimap; o.bookmarks = bookmarks; o.expanded = expanded;
         o.privateMethods = privateMethods; o.types = types; o.preview = preview; o.width = width;
         return o;
     }
 
     public boolean same(Options o) {
-        return enabled == o.enabled && minimap == o.minimap && expanded == o.expanded
+        return enabled == o.enabled && minimap == o.minimap && bookmarks == o.bookmarks && expanded == o.expanded
             && privateMethods == o.privateMethods && types == o.types && preview == o.preview && width == o.width;
     }
 }

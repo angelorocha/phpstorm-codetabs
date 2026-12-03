@@ -11,6 +11,7 @@ final class Settings {
         Options o = new Options();
         o.enabled = flag(p, "enabled", true);
         o.minimap = flag(p, "minimap", true);
+        o.bookmarks = flag(p, "bookmarks", true);
         o.expanded = flag(p, "expanded", true);
         o.privateMethods = flag(p, "privateMethods", true);
         o.types = flag(p, "types", true);
@@ -27,6 +28,7 @@ final class Settings {
         PropertiesComponent p = PropertiesComponent.getInstance();
         p.setValue(PREFIX + "enabled", Boolean.toString(o.enabled));
         p.setValue(PREFIX + "minimap", Boolean.toString(o.minimap));
+        p.setValue(PREFIX + "bookmarks", Boolean.toString(o.bookmarks));
         p.setValue(PREFIX + "expanded", Boolean.toString(o.expanded));
         p.setValue(PREFIX + "privateMethods", Boolean.toString(o.privateMethods));
         p.setValue(PREFIX + "types", Boolean.toString(o.types));

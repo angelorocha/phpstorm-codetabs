@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0]
+
+### Added
+
+- Independent, persistent minimap and semantic bookmark toggles in an editor-side toolbar.
+- A compact recovery rail when both views are hidden, with adaptive horizontal or vertical controls.
+- A quick options menu for label display, native settings and restoring the default view.
+- Headless Swing tests covering toolbar actions, synchronization and adaptive layout.
+
+### Changed
+
+- Suspend new semantic scans when bookmarks are hidden, discard obsolete scan results and release cached minimap images when the minimap is disabled.
+- Reserve toolbar height consistently for rendering, viewport mapping and pointer navigation.
+
 ## [1.0.1]
 
 ### Fixed

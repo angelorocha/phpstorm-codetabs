@@ -29,7 +29,9 @@ Core layout tests are independent of PhpStorm. The CI build is configured to com
 - Resize and split the editor; verify proportional positioning, viewport synchronization and grouping.
 - Test a very small editor and a file with densely spaced methods; choose any declaration from a group.
 - Switch light/dark schemes, restart and verify persisted settings.
-- Disable the minimap, switch compact/expanded modes and toggle the plugin off/on.
+- Use the toolbar to cycle through all four view combinations. Verify that hidden views reclaim their width and the narrow recovery rail remains usable.
+- Switch compact/expanded modes, open native settings from the toolbar and toggle the plugin off/on. Confirm that toolbar changes synchronize across split editors and persist after restart.
+- Edit the document with bookmarks disabled, then re-enable them and verify that the current declarations are restored. Check that short templates remain compact and pointer navigation excludes the toolbar.
 - Close the editor/project; confirm no plugin exceptions or retained panels in IDE diagnostics.
 - Test JavaScript/TypeScript named declarations where the IDE supports them.
 - Test an editor with another right-side accessory; CodeTabs must not replace that accessory.

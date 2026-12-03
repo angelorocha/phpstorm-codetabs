@@ -1,5 +1,6 @@
 package dev.codetabs.core;
 
+import dev.codetabs.ide.ViewToolbarTest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -65,6 +66,19 @@ public final class CoreTest {
         check(MinimapLayout.panelWidth(true,84,true,27)==111,"compact labels retained");
         check(MinimapLayout.panelWidth(false,84,true,138)==138,"markers only");
         check(MinimapLayout.panelWidth(false,84,false,138)==0,"no minimap or markers leaves no panel");
+        copy=defaults.copy();copy.bookmarks=false;
+        check(defaults.bookmarks&&!copy.bookmarks&&!defaults.same(copy),"bookmarks preference independent");
+        check(!copy.copy().bookmarks&&copy.same(copy.copy()),"hidden bookmarks copied");
+        check(MinimapLayout.controlPanelWidth(0)==24,"hidden views retain controls");
+        check(MinimapLayout.controlPanelWidth(27)==27,"compact markers retain narrow rail");
+        check(MinimapLayout.controlPanelWidth(84)==84,"minimap has no extra rail");
+        check(MinimapLayout.controlHeight(24)==72,"vertical controls fit collapsed rail");
+        check(MinimapLayout.controlHeight(71)==72,"narrow controls stack");
+        check(MinimapLayout.controlHeight(72)==24,"wide controls fit one row");
+        check(MinimapLayout.contentHeight(27,900-24-8)==81,"toolbar preserves compact template geometry");
+        check(MinimapLayout.contentHeight(3000,900-24-8)==868,"large overview excludes toolbar");
         System.out.println("Core tests passed ("+assertions+" assertions).");
+        System.setProperty("java.awt.headless", "true");
+        System.out.println("Toolbar tests passed ("+ViewToolbarTest.run()+" assertions).");
     }
 }

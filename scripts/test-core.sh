@@ -3,5 +3,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
-javac -encoding UTF-8 -d "$OUT" src/main/java/dev/codetabs/core/*.java src/test/java/dev/codetabs/core/CoreTest.java
+javac -encoding UTF-8 -d "$OUT" src/main/java/dev/codetabs/core/*.java src/main/java/dev/codetabs/ide/ViewToolbar.java src/test/java/dev/codetabs/core/CoreTest.java src/test/java/dev/codetabs/ide/ViewToolbarTest.java
 java -cp "$OUT" dev.codetabs.core.CoreTest

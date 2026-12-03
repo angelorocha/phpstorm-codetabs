@@ -5,10 +5,10 @@
     <vendor>CodeTabs</vendor>
     <description><![CDATA[
         <p>Navigate source files with automatic semantic bookmarks and an optional syntax-colored minimap.</p>
-        <ul><li>Clickable method and class tabs</li><li>Compact and expanded modes</li><li>Automatic grouping of nearby declarations</li><li>Independent panels for split editors</li></ul>
+        <ul><li>Clickable method and class tabs</li><li>Compact and expanded modes</li><li>Independent minimap and bookmark visibility controls</li><li>Automatic grouping of nearby declarations</li><li>Independent panels for split editors</li></ul>
         <p>Configure CodeTabs under Settings | Editor | CodeTabs.</p>
     ]]></description>
-    <change-notes><![CDATA[Initial release: semantic tabs, minimap, grouped navigation, settings and theme-aware rendering.]]></change-notes>
+    <change-notes><![CDATA[Independent minimap and bookmark toggles, an adaptive toolbar, a quick options menu and reduced processing for hidden views.]]></change-notes>
     <idea-version since-build="133"/>
     <depends>com.intellij.modules.lang</depends>
     <application-components>

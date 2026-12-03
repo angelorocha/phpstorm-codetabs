@@ -14,7 +14,7 @@ The IDE SDK is used for compilation only. It is never bundled into the plugin or
 On Linux or macOS, obtain the baseline SDK from JetBrains or run:
 
 ```sh
-export PHPSTORM_SDK_HOME="$(scripts/fetch-sdk.sh)"
+export PHPSTORM_SDK_HOME="$(bash scripts/fetch-sdk.sh)"
 gradle clean check buildPlugin
 ```
 
@@ -35,16 +35,16 @@ Gradle discovers JDK 8 through its toolchain configuration; if necessary, pass `
 
 The distribution is written to `build/distributions/CodeTabs-<version>.zip`.
 
-To run the dependency-free core tests without the IDE SDK or Gradle:
+To run the dependency-free core and headless Swing toolbar tests without the IDE SDK or Gradle:
 
 ```sh
-scripts/test-core.sh
+bash scripts/test-core.sh
 ```
 
 To validate a compiled installation archive:
 
 ```sh
-python3 scripts/verify-package.py build/distributions/CodeTabs-1.0.0.zip 1.0.0
+python3 scripts/verify-package.py build/distributions/CodeTabs-1.1.0.zip 1.1.0
 ```
 
 ## GitHub Actions

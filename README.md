@@ -14,6 +14,7 @@ CodeTabs is a lightweight code navigation plugin for PhpStorm. It adds automatic
 - Proportional marker placement, automatic collision grouping and a selectable list of grouped declarations.
 - Compact tabs or expanded labels, with signature and line-number tooltips.
 - Optional syntax-colored minimap with a viewport indicator, click-to-scroll and drag navigation.
+- Independent toolbar toggles for the minimap and semantic bookmarks, with persistent preferences and a compact recovery rail when both are hidden.
 - Independent panels for split editors, editor color-scheme integration, local settings and a global toggle.
 
 ## Installation
@@ -30,7 +31,9 @@ No additional runtime, account or external service is required.
 
 Click a colored tab to move to its declaration. A tab containing a symbol count opens a list of nearby declarations. Hover over a tab to inspect its name and location. Click or drag inside the minimap to scroll through the file. The highlighted tab follows the primary caret. Short files use a compact overview at the top of the panel; files without visible declarations do not reserve space for bookmark labels. The viewport outline is hidden when the entire document is visible.
 
-Use **Settings > Editor > CodeTabs** to adjust the panel, switch to compact mode, hide private methods or classes, or turn off the minimap. You can also right-click the panel to change its display mode. Use **View > Show CodeTabs**, or search for that action through Find Action, to toggle the entire panel.
+Use the minimap and bookmark icons at the top of the panel to toggle either view instantly. Both controls remain available in a narrow 24-pixel rail when the views are hidden. In narrow panels the controls stack vertically. The three-dot menu offers compact/expanded bookmarks, a shortcut to settings and a default-view reset. Preferences are shared across editors and persist across restarts. The bookmark toggle does not change your individual symbol filters.
+
+Use **Settings > Editor > CodeTabs** to adjust the panel, switch to compact mode, hide private methods or classes, or turn off either view. You can also right-click the panel to change its display mode. Use **View > Show CodeTabs**, or search for that action through Find Action, to toggle the entire panel.
 
 ## Compatibility
 

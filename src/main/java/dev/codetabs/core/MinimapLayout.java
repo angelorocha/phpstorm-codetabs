@@ -3,6 +3,8 @@ package dev.codetabs.core;
 /** Shared document geometry for rendering, navigation and the viewport indicator. */
 public final class MinimapLayout {
     private static final int MAX_LINE_PITCH = 3;
+    public static final int CONTROL_SIZE = 24;
+    public static final int CONTROL_COUNT = 3;
 
     private MinimapLayout() { }
 
@@ -33,6 +35,19 @@ public final class MinimapLayout {
 
     public static boolean needsViewport(int firstLine, int lastLine, int lines) {
         return lines > 1 && (firstLine > 0 || lastLine < lines - 1);
+    }
+
+    /** Keep the controls reachable even when both navigation views are hidden. */
+    public static int controlPanelWidth(int contentWidth) {
+        return Math.max(CONTROL_SIZE, contentWidth);
+    }
+
+    public static boolean horizontalControls(int panelWidth) {
+        return panelWidth >= CONTROL_SIZE * CONTROL_COUNT;
+    }
+
+    public static int controlHeight(int panelWidth) {
+        return CONTROL_SIZE * (horizontalControls(panelWidth) ? 1 : CONTROL_COUNT);
     }
 
     public static int panelWidth(boolean minimap, int mapWidth, boolean markers, int markerWidth) {

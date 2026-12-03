@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.*;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.options.ShowSettingsUtil;
 import dev.codetabs.core.MarkerLayout;
 import dev.codetabs.core.MinimapLayout;
 import dev.codetabs.core.Options;
@@ -38,20 +39,23 @@ final class CodeTabsPanel extends JComponent {
     private int lastHeight, lastWidth;
     private RangeHighlighter flash;
     private final Timer scanTimer, flashTimer, themeTimer;
+    private final ViewToolbar toolbar;
     private final DocumentListener changes = new DocumentListener() {
         public void beforeDocumentChange(DocumentEvent event) { }
         public void documentChanged(DocumentEvent event) {
             scanGeneration++; retries=0; dirty=true; renderedStamp=Long.MIN_VALUE;
-            symbols=Collections.emptyList(); filter(); clearFlash(); scanTimer.restart(); repaint();
+            symbols=Collections.emptyList(); filter(); clearFlash();
+            if(options.bookmarks) scanTimer.restart();
+            if(options.minimap || options.bookmarks) repaint();
         }
     };
     private final CaretListener caret = new CaretListener() {
-        public void caretPositionChanged(CaretEvent event) { repaint(); }
-        public void caretAdded(CaretEvent event) { repaint(); }
-        public void caretRemoved(CaretEvent event) { repaint(); }
+        public void caretPositionChanged(CaretEvent event) { if(options.bookmarks) repaint(); }
+        public void caretAdded(CaretEvent event) { if(options.bookmarks) repaint(); }
+        public void caretRemoved(CaretEvent event) { if(options.bookmarks) repaint(); }
     };
     private final VisibleAreaListener scroll = new VisibleAreaListener() {
-        public void visibleAreaChanged(VisibleAreaEvent event) { repaint(); }
+        public void visibleAreaChanged(VisibleAreaEvent event) { if(options.minimap) repaint(); }
     };
     CodeTabsPanel(EditorEx initialEditor, Options initialOptions) {
         this.editor=initialEditor;
@@ -60,6 +64,14 @@ final class CodeTabsPanel extends JComponent {
         this.options=initialOptions.copy();
         setOpaque(true); setFocusable(true); setToolTipText("CodeTabs");
         setName("CodeTabs navigation");
+        setLayout(new BorderLayout());
+        toolbar=new ViewToolbar(new ViewToolbar.Listener(){
+            public void toggleMinimap(){Options o=Settings.load();o.minimap=!o.minimap;Settings.save(o);}
+            public void toggleBookmarks(){Options o=Settings.load();o.bookmarks=!o.bookmarks;Settings.save(o);}
+            public void moreOptions(JComponent anchor){showOptions(anchor,0,anchor.getHeight());}
+        });
+        toolbar.sync(options);
+        add(toolbar,BorderLayout.NORTH);
         scanTimer=new Timer(240,new ActionListener(){public void actionPerformed(ActionEvent e){scan();}}); scanTimer.setRepeats(false);
         flashTimer=new Timer(700,new ActionListener(){public void actionPerformed(ActionEvent e){clearFlash();}}); flashTimer.setRepeats(false);
         themeTimer=new Timer(900,new ActionListener(){public void actionPerformed(ActionEvent e){
@@ -82,23 +94,46 @@ final class CodeTabsPanel extends JComponent {
         };
         addMouseListener(mouse);addMouseMotionListener(mouse);addMouseWheelListener(mouse);
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"symbols");
-        getActionMap().put("symbols",new AbstractAction(){public void actionPerformed(ActionEvent e){if(!filtered.isEmpty())showSymbols(filtered,getWidth()/2,TOP);}});
+        getActionMap().put("symbols",new AbstractAction(){public void actionPerformed(ActionEvent e){if(options.bookmarks&&!filtered.isEmpty())showSymbols(filtered,getWidth()/2,contentTop());}});
         updateSize();
     }
-    void start(){document.addDocumentListener(changes);editor.getCaretModel().addCaretListener(caret);editor.getScrollingModel().addVisibleAreaListener(scroll);scanTimer.start();themeTimer.start();}
-    void updateOptions(Options next){options=next.copy();filter();updateSize();renderedStamp=Long.MIN_VALUE;revalidate();repaint();}
+    void start(){
+        document.addDocumentListener(changes);editor.getCaretModel().addCaretListener(caret);
+        editor.getScrollingModel().addVisibleAreaListener(scroll);
+        if(options.bookmarks)scanTimer.start();
+        themeTimer.start();
+    }
+    void updateOptions(Options next){
+        if(options.same(next))return;
+        boolean bookmarksChanged=options.bookmarks!=next.bookmarks;
+        boolean mapChanged=options.minimap!=next.minimap||options.width!=next.width;
+        options=next.copy();
+        if(bookmarksChanged){
+            scanGeneration++;retries=0;dirty=true;scanTimer.stop();
+            symbols=Collections.emptyList();markerRail=false;clearFlash();
+            if(options.bookmarks)scanTimer.restart();
+        }
+        if(mapChanged){
+            dragging=false;overview=null;renderFailed=false;renderedStamp=Long.MIN_VALUE;
+        }
+        toolbar.sync(options);filter();repaint();
+    }
     private void updateSize(){
-        int width=MinimapLayout.panelWidth(options.minimap,options.width,markerRail,options.expanded?LABEL_WIDTH:COMPACT_WIDTH);
+        int content=MinimapLayout.panelWidth(options.minimap,options.width,markerRail,options.expanded?LABEL_WIDTH:COMPACT_WIDTH);
+        int width=MinimapLayout.controlPanelWidth(content);
         if(!isPreferredSizeSet() || getPreferredSize().width!=width){
+            toolbar.resizeForWidth(width);
             setPreferredSize(new Dimension(width,1));revalidate();
         }
     }
+    private int contentTop(){return toolbar.getPreferredSize().height+TOP;}
+    private int availableHeight(){return Math.max(0,getHeight()-contentTop()-TOP);}
     private int mapWidth(){return options.minimap?options.width:0;}
-    private int mapHeight(){return MinimapLayout.contentHeight(document.getLineCount(),Math.max(0,getHeight()-TOP*2));}
-    private int markerHeight(){return options.minimap?mapHeight():Math.max(0,getHeight()-TOP*2);}
-    private boolean mapHit(int x,int y){return options.minimap&&x>=0&&x<mapWidth()&&y>=TOP&&y<TOP+mapHeight();}
+    private int mapHeight(){return MinimapLayout.contentHeight(document.getLineCount(),availableHeight());}
+    private int markerHeight(){return options.minimap?mapHeight():availableHeight();}
+    private boolean mapHit(int x,int y){return options.minimap&&x>=0&&x<mapWidth()&&y>=contentTop()&&y<contentTop()+mapHeight();}
     private void scan(){
-        if(closed||editor.isDisposed()||project.isDisposed()||busy||!dirty)return;
+        if(closed||editor.isDisposed()||project.isDisposed()||!options.bookmarks||busy||!dirty)return;
         if(document.getTextLength()>MAX_SCAN_LENGTH){dirty=false;symbols=Collections.emptyList();filter();repaint();return;}
         busy=true;final int generation=scanGeneration;final long stamp=document.getModificationStamp();
         ApplicationManager.getApplication().executeOnPooledThread(new Runnable(){public void run(){
@@ -108,7 +143,7 @@ final class CodeTabsPanel extends JComponent {
             }});} catch(ProcessCanceledException ignored){} catch(RuntimeException failure){com.intellij.openapi.diagnostic.Logger.getInstance(CodeTabsPanel.class).warn("Unable to read document structure",failure);}
             catch(LinkageError failure){com.intellij.openapi.diagnostic.Logger.getInstance(CodeTabsPanel.class).warn("Document structure API unavailable",failure);}
             finally {SwingUtilities.invokeLater(new Runnable(){public void run(){
-                busy=false;if(closed||editor.isDisposed()||project.isDisposed())return;
+                busy=false;if(closed||editor.isDisposed()||project.isDisposed()||!options.bookmarks)return;
                 if(generation!=scanGeneration||stamp!=document.getModificationStamp()){scanTimer.restart();return;}
                 if(result[0]==null){if(++retries<=10)scanTimer.restart();else{dirty=false;filter();repaint();}return;}
                 symbols=result[0];dirty=false;filter();repaint();
@@ -116,6 +151,9 @@ final class CodeTabsPanel extends JComponent {
         }});
     }
     private void filter(){
+        if(!options.bookmarks){
+            filtered=Collections.emptyList();groups=Collections.emptyList();markerRail=false;updateSize();return;
+        }
         List<Symbol> visible=new ArrayList<Symbol>();
         for(Symbol s:symbols)if((options.privateMethods||s.kind!=Symbol.Kind.PRIVATE)&&(options.types||s.kind!=Symbol.Kind.TYPE))visible.add(s);
         filtered=visible;groups=Collections.emptyList();
@@ -143,8 +181,12 @@ final class CodeTabsPanel extends JComponent {
         try{
             Color bg=editor.getColorsScheme().getDefaultBackground(),fg=editor.getColorsScheme().getDefaultForeground();
             if(!bg.equals(background)||!fg.equals(foreground)){background=bg;foreground=fg;renderedStamp=Long.MIN_VALUE;}
+            toolbar.colors(background,foreground);
             g.setColor(background);g.fillRect(0,0,getWidth(),getHeight());
             g.setColor(blend(background,foreground,.17));g.drawLine(0,0,0,getHeight());
+            int top=contentTop();
+            g.drawLine(0,top-TOP,getWidth(),top-TOP);
+            if(!options.minimap&&!options.bookmarks)return;
             int height=mapHeight(),lines=document.getLineCount(),mw=mapWidth();
             if(mw>0&&height>0){
                 long stamp=document.getModificationStamp();
@@ -154,26 +196,27 @@ final class CodeTabsPanel extends JComponent {
                     catch(LinkageError ex){overview=null;renderFailed=true;}
                     lastWidth=mw;lastHeight=height;renderedStamp=stamp;
                 }
-                if(overview!=null)g.drawImage(overview,0,TOP,null);
+                if(overview!=null)g.drawImage(overview,0,top,null);
                 Rectangle area=editor.getScrollingModel().getVisibleArea();
                 int first=editor.xyToLogicalPosition(new Point(0,Math.max(0,area.y))).line;
                 int last=editor.xyToLogicalPosition(new Point(0,Math.max(0,area.y+area.height-1))).line;
                 if(MinimapLayout.needsViewport(first,last,lines)){
-                    int y1=TOP+MinimapLayout.rowStart(first,lines,height);
-                    int end=TOP+MinimapLayout.rowEnd(last,lines,height);
-                    int h=Math.min(TOP+height-y1,Math.max(1,end-y1));
+                    int y1=top+MinimapLayout.rowStart(first,lines,height);
+                    int end=top+MinimapLayout.rowEnd(last,lines,height);
+                    int h=Math.min(top+height-y1,Math.max(1,end-y1));
                     Color tint=dark()?new Color(153,183,237):new Color(65,104,166);
                     g.setColor(new Color(tint.getRed(),tint.getGreen(),tint.getBlue(),42));g.fillRect(1,y1,mw-2,h);
                     g.setColor(blend(background,tint,.72));g.drawRect(1,y1,mw-3,Math.max(0,h-1));
                 }
             }
+            if(!options.bookmarks||!markerRail)return;
             groups=MarkerLayout.layout(filtered,lines,markerHeight(),BADGE);
             Symbol active=MarkerLayout.active(filtered,editor.getCaretModel().getOffset());
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,11));
             for(MarkerLayout.Group group:groups){
                 Symbol first=group.symbols.get(0);boolean selected=group.symbols.contains(active);
-                int x=mw+1,y=TOP+group.top,w=getWidth()-x-3,h=group.height;
+                int x=mw+1,y=top+group.top,w=getWidth()-x-3,h=group.height;
                 if(w<3)continue;
                 Polygon shape=new Polygon(new int[]{x,x+7,x+w,x+w,x+7},new int[]{y+h/2,y,y,y+h-1,y+h-1},5);
                 Color c=symbolColor(first.kind);g.setColor(selected?c:blend(c,background,.12));g.fillPolygon(shape);
@@ -188,10 +231,10 @@ final class CodeTabsPanel extends JComponent {
             }
         }finally{g.dispose();}
     }
-    private MarkerLayout.Group hit(int x,int y){if(!markerRail||x<mapWidth()||x>=getWidth())return null;for(MarkerLayout.Group group:groups)if(y>=TOP+group.top&&y<TOP+group.top+group.height)return group;return null;}
+    private MarkerLayout.Group hit(int x,int y){if(!options.bookmarks||!markerRail||x<mapWidth()||x>=getWidth())return null;for(MarkerLayout.Group group:groups)if(y>=contentTop()+group.top&&y<contentTop()+group.top+group.height)return group;return null;}
     public String getToolTipText(MouseEvent e){
         MarkerLayout.Group group=hit(e.getX(),e.getY());
-        if(group==null)return mapHit(e.getX(),e.getY())?"Click or drag to scroll — line "+(1+MinimapLayout.lineForY(e.getY()-TOP,document.getLineCount(),mapHeight())):null;
+        if(group==null)return mapHit(e.getX(),e.getY())?"Click or drag to scroll — line "+(1+MinimapLayout.lineForY(e.getY()-contentTop(),document.getLineCount(),mapHeight())):null;
         if(group.symbols.size()>1)return group.symbols.size()+" declarations — click to choose";
         Symbol s=group.symbols.get(0);return options.preview?"<html><b>"+escape(s.name)+"</b> — line "+(s.line+1)+"<br>"+escape(s.signature)+"</html>":s.name+" — line "+(s.line+1);
     }
@@ -206,22 +249,34 @@ final class CodeTabsPanel extends JComponent {
         list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"navigate");list.getActionMap().put("navigate",new AbstractAction(){public void actionPerformed(ActionEvent e){choose.run();}});
         popup.show(this,Math.max(0,Math.min(x,getWidth()-10)),Math.max(0,y));list.requestFocusInWindow();
     }
-    private void context(MouseEvent e){
+    private void context(MouseEvent e){showOptions(this,e.getX(),e.getY());}
+    private void showOptions(JComponent anchor,int x,int y){
         JPopupMenu menu=new JPopupMenu();
-        JCheckBoxMenuItem mini=new JCheckBoxMenuItem("Show minimap",options.minimap), names=new JCheckBoxMenuItem("Show method names",options.expanded);
-        mini.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=!o.minimap;Settings.save(o);}});
-        names.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.expanded=!o.expanded;Settings.save(o);}});
-        menu.add(mini);menu.add(names);menu.addSeparator();
-        JMenuItem hide=new JMenuItem("Hide CodeTabs");hide.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.enabled=false;Settings.save(o);}});menu.add(hide);menu.show(this,e.getX(),e.getY());
+        Options current=Settings.load();
+        final JCheckBoxMenuItem mini=new JCheckBoxMenuItem("Show minimap",current.minimap);
+        final JCheckBoxMenuItem bookmarks=new JCheckBoxMenuItem("Show semantic bookmarks",current.bookmarks);
+        final JCheckBoxMenuItem names=new JCheckBoxMenuItem("Show method names",current.expanded);
+        mini.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=mini.isSelected();Settings.save(o);}});
+        bookmarks.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.bookmarks=bookmarks.isSelected();Settings.save(o);}});
+        names.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.expanded=names.isSelected();Settings.save(o);}});
+        menu.add(mini);menu.add(bookmarks);menu.add(names);menu.addSeparator();
+        JMenuItem settings=new JMenuItem("CodeTabs settings");
+        settings.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){ShowSettingsUtil.getInstance().showSettingsDialog(project,"CodeTabs");}});
+        JMenuItem defaults=new JMenuItem("Restore default view");
+        defaults.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=true;o.bookmarks=true;o.expanded=true;Settings.save(o);}});
+        menu.add(settings);menu.add(defaults);menu.addSeparator();
+        JMenuItem hide=new JMenuItem("Hide CodeTabs");
+        hide.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.enabled=false;Settings.save(o);}});
+        menu.add(hide);menu.show(anchor,x,y);
     }
     private void scrollTo(int y){
         int height=mapHeight();if(height<=0)return;
-        int line=MinimapLayout.lineForY(y-TOP,document.getLineCount(),height);
+        int line=MinimapLayout.lineForY(y-contentTop(),document.getLineCount(),height);
         Point target=editor.logicalPositionToXY(new LogicalPosition(line,0));
         editor.getScrollingModel().scrollVertically(Math.max(0,target.y-editor.getScrollingModel().getVisibleArea().height/2));
     }
     private void navigate(final Symbol symbol){
-        if(closed||dirty||editor.isDisposed()||!symbols.contains(symbol))return;
+        if(closed||!options.bookmarks||dirty||editor.isDisposed()||!symbols.contains(symbol))return;
         CommandProcessor.getInstance().executeCommand(project,new Runnable(){public void run(){
             try{Class<?> history=Class.forName("com.intellij.openapi.fileEditor.impl.IdeDocumentHistory");Object h=history.getMethod("getInstance",Project.class).invoke(null,project);history.getMethod("includeCurrentCommandAsNavigation").invoke(h);}catch(Exception ignored){}
             editor.getFoldingModel().runBatchFoldingOperation(new Runnable(){public void run(){

@@ -12,6 +12,7 @@ CodeTabs has no third-party runtime dependencies. It uses Java, Swing and the In
 | `ide.CodeTabsComponent` | Legacy-compatible application lifecycle and editor attachment/disposal. |
 | `ide.SymbolScanner` | Named declaration discovery from PSI roots. |
 | `ide.CodeTabsPanel` | Marker painting, interaction, folding, navigation, cached overview and listeners. |
+| `ide.ViewToolbar` | Adaptive Swing controls for independent view toggles and quick options. |
 | `ide.MinimapRenderer` | Bounded rendering using the editor's syntax highlighter. |
 | `ide.Settings` | IDE-managed persistent preferences. |
 | `ide.CodeTabsConfigurable` | Native settings page. |
@@ -31,6 +32,8 @@ Document edits invalidate coordinates and coalesce rescans using a 240 ms timer.
 ## Mapping and rendering
 
 Markers use logical source line positions, scaled across the height of the overview. Overlapping markers form ordered groups. A group's list provides individual navigation even when several declarations share pixels. The minimap samples large files across the document, draws syntax-colored character positions and caches a bitmap until text, size or relevant color changes. It represents logical source lines rather than a pixel-exact rendering of folded or wrapped content. The visible rectangle is derived from the editor's current logical positions.
+
+The toolbar is a Swing child of the navigation panel, with a fixed 24-pixel control size and an adaptive single-row or stacked layout. Its reserved height is excluded from document geometry and hit testing. The panel returns unused width to the editor while keeping a 24-pixel recovery rail when both views are hidden. The IDE-managed options are shared across editor instances, including split editors. Disabling bookmarks invalidates pending scan generations and prevents new scans; disabling the minimap releases its cached image.
 
 The panel keeps scroll and caret changes separate from document changes, so navigation does not trigger a new PSI traversal. Timers and listeners are removed when an editor closes or CodeTabs is disabled.
 
