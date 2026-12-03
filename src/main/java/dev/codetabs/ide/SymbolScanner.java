@@ -7,7 +7,8 @@ import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiNamedElement;
-import dev.codetabs.core.Symbol;
+import dev.codetabs.core.*;
+import com.intellij.openapi.progress.ProcessCanceledException;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -21,7 +22,12 @@ final class SymbolScanner {
     private static final Pattern STATIC = Pattern.compile("\\bstatic\\b", Pattern.CASE_INSENSITIVE);
     private final Map<Class<?>, Integer> kinds = new HashMap<Class<?>, Integer>();
 
-    List<Symbol> scan(Project project, Document document) {
+    private final PsiSyntaxNode.Access access = new PsiSyntaxNode.Access();
+    private final SemanticProvider javascript = new JavaScriptProvider();
+    private final SemanticProvider stylesheet = new StylesheetProvider();
+    private final SemanticProvider html = new HtmlProvider();
+
+    List<Symbol> scan(Project project, final Document document) {
         PsiDocumentManager manager = PsiDocumentManager.getInstance(project);
         if (!manager.isCommitted(document)) return null;
         PsiFile file = manager.getPsiFile(document);
@@ -29,14 +35,25 @@ final class SymbolScanner {
         List<Symbol> result = new ArrayList<Symbol>();
         Set<String> seen = new HashSet<String>();
         int visited = 0;
+        final SemanticSource source = new SemanticSource(document.getCharsSequence()) {
+            protected int line(int offset) { return document.getLineNumber(offset); }
+        };
         for (PsiFile root : file.getViewProvider().getAllFiles()) {
             PsiElement node = root.getFirstChild();
             while (node != null && visited++ < MAX_NODES && result.size() < MAX_SYMBOLS) {
                 com.intellij.openapi.progress.ProgressManager.checkCanceled();
-                int type = classify(node.getClass());
-                if (type != 0) {
-                    Symbol symbol = make(node, document, type);
-                    if (symbol != null && seen.add(symbol.offset + ":" + symbol.name)) result.add(symbol);
+                try {
+                    Symbol symbol = read(node, document, source);
+                    if (symbol != null && (symbol.legacy || hostCoordinates(node,document))) {
+                        String key=symbol.legacy ? "legacy:"+symbol.offset+":"+symbol.name :
+                            "semantic:"+symbol.startOffset+":"+symbol.offset+":"+symbol.kind;
+                        if (seen.add(key)) result.add(symbol);
+                    }
+                } catch (ProcessCanceledException canceled) { throw canceled; }
+                catch (LinkageError unavailable) { /* An optional language API is unavailable. */ }
+                catch (RuntimeException unavailable) {
+                    // Malformed or temporarily unavailable PSI must not hide other languages.
+                    if (unavailable.getClass().getName().endsWith("CancellationException")) throw unavailable;
                 }
                 PsiElement child = node.getFirstChild();
                 if (child != null) { node = child; continue; }
@@ -48,6 +65,36 @@ final class SymbolScanner {
             public int compare(Symbol a, Symbol b) { return a.offset < b.offset ? -1 : a.offset == b.offset ? 0 : 1; }
         });
         return result;
+    }
+
+    private static boolean hostCoordinates(PsiElement node, Document document) {
+        PsiFile owner=node.getContainingFile();
+        return owner!=null && owner.getViewProvider().getDocument()==document;
+    }
+
+    private Symbol read(PsiElement node, Document doc, SemanticSource source) {
+        int type=classify(node.getClass());
+        String language=node.getLanguage().getID();
+        // PHP and the existing TypeScript path retain their original classification and offsets.
+        if (type!=0 && (hasType(node.getClass(), "com.jetbrains.php.lang.psi.elements.Function") ||
+            hasType(node.getClass(), "com.jetbrains.php.lang.psi.elements.PhpClass") ||
+            hasType(node.getClass(), "com.jetbrains.php.lang.psi.elements.Method"))) return make(node,doc,type);
+        // A TypeScript file can expose ECMAScript-derived PSI for individual nodes.
+        if ((type!=0 || JavaScriptProvider.supports(language)) && isTypeScript(node)) return type==0?null:make(node,doc,type);
+        if (JavaScriptProvider.supports(language)) return javascript.read(new PsiSyntaxNode(node,access),source);
+        if (type!=0) return make(node,doc,type);
+        if ("CSS".equalsIgnoreCase(language)||"SCSS".equalsIgnoreCase(language)||"Sass".equalsIgnoreCase(language)) return stylesheet.read(new PsiSyntaxNode(node,access),source);
+        if (language.toLowerCase(Locale.ENGLISH).contains("html") || hasType(node.getClass(),"com.intellij.psi.html.HtmlTag"))
+            return html.read(new PsiSyntaxNode(node,access),source);
+        return null;
+    }
+
+    private static boolean isTypeScript(PsiElement node) {
+        if (node.getLanguage().getID().toLowerCase(Locale.ENGLISH).contains("typescript")) return true;
+        PsiFile file=node.getContainingFile();
+        if (file==null) return false;
+        String name=file.getName().toLowerCase(Locale.ENGLISH);
+        return name.endsWith(".ts") || name.endsWith(".tsx") || name.endsWith(".mts") || name.endsWith(".cts");
     }
 
     private int classify(Class<?> cls) {
