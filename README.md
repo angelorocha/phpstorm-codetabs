@@ -28,7 +28,7 @@ No additional runtime, account or external service is required.
 
 ## Usage
 
-Click a colored tab to move to its declaration. A tab containing a symbol count opens a list of nearby declarations. Hover over a tab to inspect its name and location. Click or drag inside the minimap to scroll through the file. The highlighted tab follows the primary caret.
+Click a colored tab to move to its declaration. A tab containing a symbol count opens a list of nearby declarations. Hover over a tab to inspect its name and location. Click or drag inside the minimap to scroll through the file. The highlighted tab follows the primary caret. Short files use a compact overview at the top of the panel; files without visible declarations do not reserve space for bookmark labels. The viewport outline is hidden when the entire document is visible.
 
 Use **Settings > Editor > CodeTabs** to adjust the panel, switch to compact mode, hide private methods or classes, or turn off the minimap. You can also right-click the panel to change its display mode. Use **View > Show CodeTabs**, or search for that action through Find Action, to toggle the entire panel.
 

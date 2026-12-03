@@ -33,7 +33,7 @@ public final class MarkerLayout {
         int size = Math.min(height, badgeHeight), previous = -size - 2;
         List<Symbol> current = new ArrayList<Symbol>();
         for (Symbol symbol : symbols) {
-            int top = Math.max(0, Math.min(height - size, yForLine(symbol.line, lines, height) - size / 2));
+            int top = Math.max(0, Math.min(height - size, MinimapLayout.rowStart(symbol.line, lines, height) - size / 2));
             if (!current.isEmpty() && top >= previous + size + 2) {
                 result.add(new Group(previous, size, current));
                 current.clear();

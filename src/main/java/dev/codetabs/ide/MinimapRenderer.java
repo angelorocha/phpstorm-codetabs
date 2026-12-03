@@ -6,7 +6,7 @@ import com.intellij.openapi.editor.highlighter.HighlighterIterator;
 import com.intellij.openapi.editor.markup.TextAttributes;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import dev.codetabs.core.MarkerLayout;
+import dev.codetabs.core.MinimapLayout;
 
 /** Caches a bounded, syntax-colored overview in logical document coordinates. */
 final class MinimapRenderer {
@@ -27,8 +27,8 @@ final class MinimapRenderer {
             for (int line=0; line<lines && budget>0; line+=sample) {
                 int start=doc.getLineStartOffset(line), end=Math.min(doc.getLineEndOffset(line),start+Math.min(180,budget));
                 if (start >= end) continue;
-                int y=MarkerLayout.yForLine(line,lines,height), column=0;
-                int rowHeight = Math.max(1, Math.min(2,height/Math.max(1,lines)-1));
+                int y=MinimapLayout.rowStart(line,lines,height), column=0;
+                int rowHeight = Math.max(1, Math.min(2,MinimapLayout.rowEnd(line,lines,height)-y-1));
                 HighlighterIterator it=editor.getHighlighter().createIterator(start);
                 for (int offset=start; offset<end && column<width-5; offset++,budget--) {
                     while (!it.atEnd() && it.getEnd()<=offset) it.advance();

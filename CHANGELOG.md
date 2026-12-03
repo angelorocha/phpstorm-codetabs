@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.1]
+
+### Fixed
+
+- Keep short files and mixed PHP/HTML templates at a compact minimap scale instead of stretching rows to the full editor height.
+- Hide the unused semantic bookmark column when no visible declarations are available, and retain the previous column width while a document rescan is pending.
+- Suppress the viewport overlay when the complete document is visible.
+- Align minimap rendering, viewport bounds, semantic anchors and pointer navigation with the same document geometry. Ignore clicks in the empty area below the overview.
+
 ## [1.0.0]
 
 ### Added

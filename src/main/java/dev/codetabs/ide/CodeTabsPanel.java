@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.markup.*;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
 import dev.codetabs.core.MarkerLayout;
+import dev.codetabs.core.MinimapLayout;
 import dev.codetabs.core.Options;
 import dev.codetabs.core.Symbol;
 import javax.swing.*;
@@ -33,7 +34,7 @@ final class CodeTabsPanel extends JComponent {
     private long renderedStamp = Long.MIN_VALUE;
     private int scanGeneration, retries;
     private boolean closed, busy, dirty = true, dragging;
-    private boolean renderFailed;
+    private boolean renderFailed, markerRail;
     private int lastHeight, lastWidth;
     private RangeHighlighter flash;
     private final Timer scanTimer, flashTimer, themeTimer;
@@ -72,11 +73,11 @@ final class CodeTabsPanel extends JComponent {
                 if (!SwingUtilities.isLeftMouseButton(e)) return;
                 MarkerLayout.Group group=hit(e.getX(),e.getY());
                 if (group!=null) { if(group.symbols.size()==1) navigate(group.symbols.get(0)); else menu(group,e.getX(),e.getY()); return; }
-                if(options.minimap && e.getX()<mapWidth()){dragging=true; scrollTo(e.getY());}
+                if(mapHit(e.getX(),e.getY())){dragging=true; scrollTo(e.getY());}
             }
             public void mouseDragged(MouseEvent e){if(dragging)scrollTo(e.getY());}
             public void mouseReleased(MouseEvent e){dragging=false;if(e.isPopupTrigger())context(e);}
-            public void mouseMoved(MouseEvent e){setCursor(hit(e.getX(),e.getY())!=null||options.minimap&&e.getX()<mapWidth()?Cursor.getPredefinedCursor(Cursor.HAND_CURSOR):Cursor.getDefaultCursor());}
+            public void mouseMoved(MouseEvent e){setCursor(hit(e.getX(),e.getY())!=null||mapHit(e.getX(),e.getY())?Cursor.getPredefinedCursor(Cursor.HAND_CURSOR):Cursor.getDefaultCursor());}
             public void mouseWheelMoved(MouseWheelEvent e){editor.getScrollingModel().scrollVertically(Math.max(0,editor.getScrollingModel().getVerticalScrollOffset()+e.getWheelRotation()*editor.getLineHeight()*3));}
         };
         addMouseListener(mouse);addMouseMotionListener(mouse);addMouseWheelListener(mouse);
@@ -86,9 +87,16 @@ final class CodeTabsPanel extends JComponent {
     }
     void start(){document.addDocumentListener(changes);editor.getCaretModel().addCaretListener(caret);editor.getScrollingModel().addVisibleAreaListener(scroll);scanTimer.start();themeTimer.start();}
     void updateOptions(Options next){options=next.copy();filter();updateSize();renderedStamp=Long.MIN_VALUE;revalidate();repaint();}
-    private void updateSize(){setPreferredSize(new Dimension(mapWidth()+(options.expanded?LABEL_WIDTH:COMPACT_WIDTH),1));}
+    private void updateSize(){
+        int width=MinimapLayout.panelWidth(options.minimap,options.width,markerRail,options.expanded?LABEL_WIDTH:COMPACT_WIDTH);
+        if(!isPreferredSizeSet() || getPreferredSize().width!=width){
+            setPreferredSize(new Dimension(width,1));revalidate();
+        }
+    }
     private int mapWidth(){return options.minimap?options.width:0;}
-    private int mapHeight(){return Math.max(1,getHeight()-TOP*2);}
+    private int mapHeight(){return MinimapLayout.contentHeight(document.getLineCount(),Math.max(0,getHeight()-TOP*2));}
+    private int markerHeight(){return options.minimap?mapHeight():Math.max(0,getHeight()-TOP*2);}
+    private boolean mapHit(int x,int y){return options.minimap&&x>=0&&x<mapWidth()&&y>=TOP&&y<TOP+mapHeight();}
     private void scan(){
         if(closed||editor.isDisposed()||project.isDisposed()||busy||!dirty)return;
         if(document.getTextLength()>MAX_SCAN_LENGTH){dirty=false;symbols=Collections.emptyList();filter();repaint();return;}
@@ -102,7 +110,7 @@ final class CodeTabsPanel extends JComponent {
             finally {SwingUtilities.invokeLater(new Runnable(){public void run(){
                 busy=false;if(closed||editor.isDisposed()||project.isDisposed())return;
                 if(generation!=scanGeneration||stamp!=document.getModificationStamp()){scanTimer.restart();return;}
-                if(result[0]==null){if(++retries<=10)scanTimer.restart();else dirty=false;return;}
+                if(result[0]==null){if(++retries<=10)scanTimer.restart();else{dirty=false;filter();repaint();}return;}
                 symbols=result[0];dirty=false;filter();repaint();
             }});}
         }});
@@ -111,6 +119,9 @@ final class CodeTabsPanel extends JComponent {
         List<Symbol> visible=new ArrayList<Symbol>();
         for(Symbol s:symbols)if((options.privateMethods||s.kind!=Symbol.Kind.PRIVATE)&&(options.types||s.kind!=Symbol.Kind.TYPE))visible.add(s);
         filtered=visible;groups=Collections.emptyList();
+        // Retain the previous rail during a pending rescan to avoid editor width flicker.
+        if(!dirty || !filtered.isEmpty()) markerRail=!filtered.isEmpty();
+        updateSize();
     }
     private Color blend(Color a,Color b,double t){return new Color((int)(a.getRed()*(1-t)+b.getRed()*t),(int)(a.getGreen()*(1-t)+b.getGreen()*t),(int)(a.getBlue()*(1-t)+b.getBlue()*t));}
     private boolean dark(){return background.getRed()*0.299+background.getGreen()*0.587+background.getBlue()*0.114<140;}
@@ -127,7 +138,7 @@ final class CodeTabsPanel extends JComponent {
         }
     }
     protected void paintComponent(Graphics raw){
-        super.paintComponent(raw);if(closed||editor.isDisposed()||getHeight()<2)return;
+        super.paintComponent(raw);if(closed||editor.isDisposed()||getHeight()<2||getWidth()<1)return;
         Graphics2D g=(Graphics2D)raw.create();
         try{
             Color bg=editor.getColorsScheme().getDefaultBackground(),fg=editor.getColorsScheme().getDefaultForeground();
@@ -135,7 +146,7 @@ final class CodeTabsPanel extends JComponent {
             g.setColor(background);g.fillRect(0,0,getWidth(),getHeight());
             g.setColor(blend(background,foreground,.17));g.drawLine(0,0,0,getHeight());
             int height=mapHeight(),lines=document.getLineCount(),mw=mapWidth();
-            if(mw>0){
+            if(mw>0&&height>0){
                 long stamp=document.getModificationStamp();
                 if((overview==null&&!renderFailed)||lastWidth!=mw||lastHeight!=height||renderedStamp!=stamp){
                     try{overview=MinimapRenderer.render(editor,mw,height,background,blend(background,foreground,.72));renderFailed=false;}
@@ -147,13 +158,16 @@ final class CodeTabsPanel extends JComponent {
                 Rectangle area=editor.getScrollingModel().getVisibleArea();
                 int first=editor.xyToLogicalPosition(new Point(0,Math.max(0,area.y))).line;
                 int last=editor.xyToLogicalPosition(new Point(0,Math.max(0,area.y+area.height-1))).line;
-                int y1=TOP+MarkerLayout.yForLine(first,lines,height), y2=TOP+MarkerLayout.yForLine(last,lines,height);
-                int h=Math.min(getHeight()-y1,Math.max(6,y2-y1+1));
-                Color tint=dark()?new Color(153,183,237):new Color(65,104,166);
-                g.setColor(new Color(tint.getRed(),tint.getGreen(),tint.getBlue(),42));g.fillRect(1,y1,mw-2,h);
-                g.setColor(blend(background,tint,.72));g.drawRect(1,y1,mw-3,Math.max(0,h-1));
+                if(MinimapLayout.needsViewport(first,last,lines)){
+                    int y1=TOP+MinimapLayout.rowStart(first,lines,height);
+                    int end=TOP+MinimapLayout.rowEnd(last,lines,height);
+                    int h=Math.min(TOP+height-y1,Math.max(1,end-y1));
+                    Color tint=dark()?new Color(153,183,237):new Color(65,104,166);
+                    g.setColor(new Color(tint.getRed(),tint.getGreen(),tint.getBlue(),42));g.fillRect(1,y1,mw-2,h);
+                    g.setColor(blend(background,tint,.72));g.drawRect(1,y1,mw-3,Math.max(0,h-1));
+                }
             }
-            groups=MarkerLayout.layout(filtered,lines,height,BADGE);
+            groups=MarkerLayout.layout(filtered,lines,markerHeight(),BADGE);
             Symbol active=MarkerLayout.active(filtered,editor.getCaretModel().getOffset());
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,11));
@@ -174,10 +188,10 @@ final class CodeTabsPanel extends JComponent {
             }
         }finally{g.dispose();}
     }
-    private MarkerLayout.Group hit(int x,int y){if(x<mapWidth())return null;for(MarkerLayout.Group group:groups)if(y>=TOP+group.top&&y<TOP+group.top+group.height)return group;return null;}
+    private MarkerLayout.Group hit(int x,int y){if(!markerRail||x<mapWidth()||x>=getWidth())return null;for(MarkerLayout.Group group:groups)if(y>=TOP+group.top&&y<TOP+group.top+group.height)return group;return null;}
     public String getToolTipText(MouseEvent e){
         MarkerLayout.Group group=hit(e.getX(),e.getY());
-        if(group==null)return options.minimap&&e.getX()<mapWidth()?"Click or drag to scroll — line "+(1+MarkerLayout.lineForY(e.getY()-TOP,document.getLineCount(),mapHeight())):null;
+        if(group==null)return mapHit(e.getX(),e.getY())?"Click or drag to scroll — line "+(1+MinimapLayout.lineForY(e.getY()-TOP,document.getLineCount(),mapHeight())):null;
         if(group.symbols.size()>1)return group.symbols.size()+" declarations — click to choose";
         Symbol s=group.symbols.get(0);return options.preview?"<html><b>"+escape(s.name)+"</b> — line "+(s.line+1)+"<br>"+escape(s.signature)+"</html>":s.name+" — line "+(s.line+1);
     }
@@ -201,7 +215,8 @@ final class CodeTabsPanel extends JComponent {
         JMenuItem hide=new JMenuItem("Hide CodeTabs");hide.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.enabled=false;Settings.save(o);}});menu.add(hide);menu.show(this,e.getX(),e.getY());
     }
     private void scrollTo(int y){
-        int line=MarkerLayout.lineForY(y-TOP,document.getLineCount(),mapHeight());
+        int height=mapHeight();if(height<=0)return;
+        int line=MinimapLayout.lineForY(y-TOP,document.getLineCount(),height);
         Point target=editor.logicalPositionToXY(new LogicalPosition(line,0));
         editor.getScrollingModel().scrollVertically(Math.max(0,target.y-editor.getScrollingModel().getVisibleArea().height/2));
     }
