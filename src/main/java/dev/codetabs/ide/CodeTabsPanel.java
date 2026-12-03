@@ -52,8 +52,11 @@ final class CodeTabsPanel extends JComponent {
     private final VisibleAreaListener scroll = new VisibleAreaListener() {
         public void visibleAreaChanged(VisibleAreaEvent event) { repaint(); }
     };
-    CodeTabsPanel(EditorEx editor, Options options) {
-        this.editor=editor; this.document=editor.getDocument(); this.project=editor.getProject(); this.options=options.copy();
+    CodeTabsPanel(EditorEx initialEditor, Options initialOptions) {
+        this.editor=initialEditor;
+        this.document=initialEditor.getDocument();
+        this.project=initialEditor.getProject();
+        this.options=initialOptions.copy();
         setOpaque(true); setFocusable(true); setToolTipText("CodeTabs");
         setName("CodeTabs navigation");
         scanTimer=new Timer(240,new ActionListener(){public void actionPerformed(ActionEvent e){scan();}}); scanTimer.setRepeats(false);
