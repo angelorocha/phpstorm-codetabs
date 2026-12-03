@@ -43,7 +43,7 @@ jobs:
           PHPSTORM_SDK_URL: ${{ vars.PHPSTORM_SDK_URL }}
         shell: bash
         run: |
-          sdk=$(scripts/fetch-sdk.sh)
+          sdk=$(bash scripts/fetch-sdk.sh)
           echo "PHPSTORM_SDK_HOME=$sdk" >> "$GITHUB_ENV"
       - name: Compile, test and package
         run: gradle --no-daemon clean check buildPlugin
