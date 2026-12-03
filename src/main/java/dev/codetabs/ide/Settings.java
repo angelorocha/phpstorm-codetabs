@@ -1,0 +1,37 @@
+package dev.codetabs.ide;
+
+import com.intellij.ide.util.PropertiesComponent;
+import dev.codetabs.core.Options;
+
+final class Settings {
+    private static final String PREFIX = "codetabs.";
+    private Settings() { }
+    static Options load() {
+        PropertiesComponent p = PropertiesComponent.getInstance();
+        Options o = new Options();
+        o.enabled = flag(p, "enabled", true);
+        o.minimap = flag(p, "minimap", true);
+        o.expanded = flag(p, "expanded", true);
+        o.privateMethods = flag(p, "privateMethods", true);
+        o.types = flag(p, "types", true);
+        o.preview = flag(p, "preview", true);
+        try { o.width = Math.max(48, Math.min(180, Integer.parseInt(p.getValue(PREFIX + "width")))); }
+        catch (NumberFormatException ignored) { }
+        return o;
+    }
+    private static boolean flag(PropertiesComponent p, String key, boolean fallback) {
+        String value = p.getValue(PREFIX + key);
+        return value == null ? fallback : Boolean.parseBoolean(value);
+    }
+    static void save(Options o) {
+        PropertiesComponent p = PropertiesComponent.getInstance();
+        p.setValue(PREFIX + "enabled", Boolean.toString(o.enabled));
+        p.setValue(PREFIX + "minimap", Boolean.toString(o.minimap));
+        p.setValue(PREFIX + "expanded", Boolean.toString(o.expanded));
+        p.setValue(PREFIX + "privateMethods", Boolean.toString(o.privateMethods));
+        p.setValue(PREFIX + "types", Boolean.toString(o.types));
+        p.setValue(PREFIX + "preview", Boolean.toString(o.preview));
+        p.setValue(PREFIX + "width", Integer.toString(o.width));
+        CodeTabsComponent.refreshAll();
+    }
+}

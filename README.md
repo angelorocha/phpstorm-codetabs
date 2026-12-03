@@ -1,0 +1,53 @@
+# CodeTabs for PhpStorm
+
+<img src="src/main/resources/META-INF/pluginIcon.svg" alt="CodeTabs" width="64" align="right">
+
+**Every method. One click away.**
+
+CodeTabs is a lightweight code navigation plugin for PhpStorm. It adds automatic, clickable bookmarks to the side of the editor, turning the structure of a source file into a visual index. An optional syntax-colored minimap provides additional context without replacing the native scrollbar.
+
+## Features
+
+- Semantic bookmarks for named PHP classes, interfaces, traits, functions and methods, including constructors and visibility-based colors.
+- Named JavaScript and TypeScript functions and class declarations where exposed by the language PSI.
+- One-click navigation to declarations, including expansion of folded regions and temporary line highlighting.
+- Proportional marker placement, automatic collision grouping and a selectable list of grouped declarations.
+- Compact tabs or expanded labels, with signature and line-number tooltips.
+- Optional syntax-colored minimap with a viewport indicator, click-to-scroll and drag navigation.
+- Independent panels for split editors, editor color-scheme integration, local settings and a global toggle.
+
+## Installation
+
+1. Open the repository's **Releases** page and download `CodeTabs-<version>.zip` from the release assets, not the source-code archive.
+2. In PhpStorm, open **Settings / Preferences > Plugins** and select **Install Plugin from Disk** from the plugin menu.
+3. Select the downloaded ZIP without extracting it.
+4. Restart PhpStorm when prompted.
+5. Open a source file. CodeTabs appears on the right side of a supported editor.
+
+No additional runtime, account or external service is required.
+
+## Usage
+
+Click a colored tab to move to its declaration. A tab containing a symbol count opens a list of nearby declarations. Hover over a tab to inspect its name and location. Click or drag inside the minimap to scroll through the file. The highlighted tab follows the primary caret.
+
+Use **Settings > Editor > CodeTabs** to adjust the panel, switch to compact mode, hide private methods or classes, or turn off the minimap. You can also right-click the panel to change its display mode. Use **View > Show CodeTabs**, or search for that action through Find Action, to toggle the entire panel.
+
+## Compatibility
+
+The installation descriptor declares platform build `133` as its lower bound, with no upper build limit. The build targets the Java 6 bytecode format to accommodate historical IDE runtimes. The intended compatibility range starts with the 2014 PhpStorm generation; it is not a claim that every release has been tested.
+
+See [Compatibility](docs/COMPATIBILITY.md) for the verification status, editor integration constraints and test matrix. A successful package build does not prove runtime compatibility with every IDE version.
+
+## Development
+
+The release build runs on GitHub Actions. For a local build, install Gradle 8.14.3, JDK 17 (to run Gradle), JDK 8 (to compile the plugin), and an extracted PhpStorm 7.1.x SDK. See [Development](docs/DEVELOPMENT.md) for commands and [Architecture](docs/ARCHITECTURE.md) for implementation details.
+
+The release pipeline compiles the plugin, runs core tests, verifies the distribution structure and Java bytecode, generates a SHA-256 checksum, creates a version tag and publishes the installation ZIP to GitHub Releases.
+
+## Contributing
+
+Issues and pull requests are welcome. See [Contributing](CONTRIBUTING.md) and the [Security Policy](SECURITY.md).
+
+## License
+
+CodeTabs is distributed under the [MIT License](LICENSE). PhpStorm and IntelliJ Platform are JetBrains products. CodeTabs is an independent plugin and is not affiliated with or endorsed by JetBrains.

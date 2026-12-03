@@ -1,0 +1,39 @@
+# Architecture
+
+CodeTabs has no third-party runtime dependencies. It uses Java, Swing and the IntelliJ Platform editor and PSI APIs. The Java 6 language and bytecode target allows the source to be built against a historical platform.
+
+## Modules
+
+| Component | Responsibility |
+| --- | --- |
+| `core.Symbol` | Immutable declaration coordinates, category and signature. |
+| `core.MarkerLayout` | Proportional line mapping, collision grouping and active-symbol selection. |
+| `core.Options` | Display preferences and value comparisons. |
+| `ide.CodeTabsComponent` | Legacy-compatible application lifecycle and editor attachment/disposal. |
+| `ide.SymbolScanner` | Named declaration discovery from PSI roots. |
+| `ide.CodeTabsPanel` | Marker painting, interaction, folding, navigation, cached overview and listeners. |
+| `ide.MinimapRenderer` | Bounded rendering using the editor's syntax highlighter. |
+| `ide.Settings` | IDE-managed persistent preferences. |
+| `ide.CodeTabsConfigurable` | Native settings page. |
+
+## Editor integration
+
+The component subscribes to editor creation and release events, then adds a Swing component to the right-hand slot of a compatible editor container. The native editor, gutter and scrollbar are not removed or replaced. If the container is incompatible or the slot is occupied, the panel is not attached. Modern editor-kind information is consulted when available to exclude auxiliary editors. Split editors own separate panels.
+
+The application component registration is intentional for the historical platform baseline. A restart may be necessary when installing or uninstalling the plugin. Editor layout integration is a compatibility-sensitive boundary, even though it uses public editor accessors and standard Swing layout classes.
+
+## Declaration discovery
+
+The scanner reads the IDE's language PSI under a read action on a pooled thread. It identifies known language declaration interfaces by qualified type name, avoiding direct linkage against particular PHP or JavaScript plugin binaries. Results consist of immutable offsets, line numbers, categories and short signatures; no PSI objects are retained in the view. Results are sorted and deduplicated across mixed-language PSI roots.
+
+Document edits invalidate coordinates and coalesce rescans using a 240 ms timer. Uncommitted PSI is retried without forcibly committing the user's document. Each request carries a generation and document modification stamp; stale results are discarded. The maximum scan size is 1.2 million characters, 120,000 visited nodes and 4,000 declarations per file.
+
+## Mapping and rendering
+
+Markers use logical source line positions, scaled across the height of the overview. Overlapping markers form ordered groups. A group's list provides individual navigation even when several declarations share pixels. The minimap samples large files across the document, draws syntax-colored character positions and caches a bitmap until text, size or relevant color changes. It represents logical source lines rather than a pixel-exact rendering of folded or wrapped content. The visible rectangle is derived from the editor's current logical positions.
+
+The panel keeps scroll and caret changes separate from document changes, so navigation does not trigger a new PSI traversal. Timers and listeners are removed when an editor closes or CodeTabs is disabled.
+
+## Privacy
+
+The plugin operates on the local document and the existing IDE models. It does not open network connections, send telemetry, collect analytics, read credentials or modify source code. Preferences are stored by the IDE's PropertiesComponent. Build-time network access is used only for build tooling and SDK retrieval.

@@ -1,0 +1,25 @@
+<idea-plugin>
+    <id>dev.codetabs.phpstorm</id>
+    <name>CodeTabs for PhpStorm</name>
+    <version>@VERSION@</version>
+    <vendor>CodeTabs</vendor>
+    <description><![CDATA[
+        <p>Navigate source files with automatic semantic bookmarks and an optional syntax-colored minimap.</p>
+        <ul><li>Clickable method and class tabs</li><li>Compact and expanded modes</li><li>Automatic grouping of nearby declarations</li><li>Independent panels for split editors</li></ul>
+        <p>Configure CodeTabs under Settings | Editor | CodeTabs.</p>
+    ]]></description>
+    <change-notes><![CDATA[Initial release: semantic tabs, minimap, grouped navigation, settings and theme-aware rendering.]]></change-notes>
+    <idea-version since-build="133"/>
+    <depends>com.intellij.modules.lang</depends>
+    <application-components>
+        <component><implementation-class>dev.codetabs.ide.CodeTabsComponent</implementation-class></component>
+    </application-components>
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationConfigurable id="dev.codetabs.settings" parentId="editor" displayName="CodeTabs" instance="dev.codetabs.ide.CodeTabsConfigurable"/>
+    </extensions>
+    <actions>
+        <action id="CodeTabs.Toggle" class="dev.codetabs.ide.ToggleCodeTabsAction" text="Show CodeTabs" description="Toggle the CodeTabs navigation panel">
+            <add-to-group group-id="ViewMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

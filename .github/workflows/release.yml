@@ -1,0 +1,49 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: codetabs-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: codetabs-${{ needs.build.outputs.version }}
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; increment pluginVersion for a new release."
+            exit 0
+          fi
+          awk -v version="$VERSION" '$0 == "## [" version "]" {found=1;next} found && /^## / {exit} found {print}' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md || { echo "Missing changelog section for $VERSION" >&2; exit 1; }
+          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+            [[ "$(git rev-list -n 1 "$tag")" == "$GITHUB_SHA" ]] || { echo "Tag $tag points to another commit." >&2; exit 1; }
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          gh release create "$tag" "dist/CodeTabs-$VERSION.zip" dist/SHA256SUMS.txt --verify-tag --title "CodeTabs $VERSION" --notes-file release-notes.md

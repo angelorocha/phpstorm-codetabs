@@ -1,0 +1,61 @@
+plugins { id 'java' }
+
+group = 'dev.codetabs'
+version = providers.gradleProperty('pluginVersion').get()
+if (!(version ==~ /\d+\.\d+\.\d+/)) throw new GradleException('pluginVersion must use MAJOR.MINOR.PATCH.')
+
+def sdkHome = providers.gradleProperty('ideHome').orElse(providers.environmentVariable('PHPSTORM_SDK_HOME'))
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(8) }
+}
+
+dependencies {
+    if (sdkHome.isPresent()) compileOnly fileTree(dir: "${sdkHome.get()}/lib", include: '**/*.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    sourceCompatibility = '1.6'
+    targetCompatibility = '1.6'
+    options.encoding = 'UTF-8'
+}
+tasks.register('verifySdk') {
+    doLast {
+        if (!sdkHome.isPresent() || !file("${sdkHome.get()}/lib").isDirectory()) {
+            throw new GradleException('Set PHPSTORM_SDK_HOME or -PideHome to an extracted PhpStorm SDK directory.')
+        }
+    }
+}
+tasks.named('compileJava') { dependsOn 'verifySdk' }
+
+def pluginVersion = project.version.toString()
+tasks.named('processResources') {
+    inputs.property('pluginVersion', pluginVersion)
+    filesMatching('META-INF/plugin.xml') { filter { line -> line.replace('@VERSION@', pluginVersion) } }
+}
+
+tasks.named('jar') {
+    archiveBaseName.set('codetabs')
+    archiveVersion.set('')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.register('coreTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.CoreTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.named('check') { dependsOn 'coreTest' }
+
+tasks.register('buildPlugin', Zip) {
+    dependsOn 'jar'
+    archiveBaseName.set('CodeTabs')
+    archiveVersion.set(project.version.toString())
+    destinationDirectory.set(layout.buildDirectory.dir('distributions'))
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    into('CodeTabs/lib') { from(tasks.named('jar')) }
+    into('CodeTabs') { from('LICENSE') }
+}
+tasks.named('test') { enabled = false }

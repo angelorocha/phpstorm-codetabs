@@ -1,0 +1,23 @@
+package dev.codetabs.core;
+
+public final class Options {
+    public boolean enabled = true;
+    public boolean minimap = true;
+    public boolean expanded = true;
+    public boolean privateMethods = true;
+    public boolean types = true;
+    public boolean preview = true;
+    public int width = 84;
+
+    public Options copy() {
+        Options o = new Options();
+        o.enabled = enabled; o.minimap = minimap; o.expanded = expanded;
+        o.privateMethods = privateMethods; o.types = types; o.preview = preview; o.width = width;
+        return o;
+    }
+
+    public boolean same(Options o) {
+        return enabled == o.enabled && minimap == o.minimap && expanded == o.expanded
+            && privateMethods == o.privateMethods && types == o.types && preview == o.preview && width == o.width;
+    }
+}

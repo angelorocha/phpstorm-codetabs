@@ -1,0 +1,66 @@
+# Development and releases
+
+## Requirements
+
+- Gradle 8.14.3
+- JDK 17 for Gradle and JDK 8 for Java 6 target compilation
+- An extracted PhpStorm 7.1.x SDK (build 133)
+- Python 3 and Bash for the optional validation and SDK-fetch scripts
+
+The IDE SDK is used for compilation only. It is never bundled into the plugin or distributed as a release asset. The build uses Gradle's standard Java plugin instead of a contemporary IntelliJ Gradle integration, allowing the historic SDK and bytecode target to be selected directly.
+
+## Build locally
+
+On Linux or macOS, obtain the baseline SDK from JetBrains or run:
+
+```sh
+export PHPSTORM_SDK_HOME="$(scripts/fetch-sdk.sh)"
+gradle clean check buildPlugin
+```
+
+If the historical archive is unavailable, provide a local extracted build-133 SDK:
+
+```sh
+gradle -PideHome=/path/to/phpstorm clean check buildPlugin
+```
+
+On Windows (PowerShell):
+
+```powershell
+$env:PHPSTORM_SDK_HOME = 'C:\SDKs\PhpStorm'
+gradle clean check buildPlugin
+```
+
+Gradle discovers JDK 8 through its toolchain configuration; if necessary, pass `-Dorg.gradle.java.installations.paths=/path/to/jdk8`.
+
+The distribution is written to `build/distributions/CodeTabs-<version>.zip`.
+
+To run the dependency-free core tests without the IDE SDK or Gradle:
+
+```sh
+scripts/test-core.sh
+```
+
+To validate a compiled installation archive:
+
+```sh
+python3 scripts/verify-package.py build/distributions/CodeTabs-1.0.0.zip 1.0.0
+```
+
+## GitHub Actions
+
+- Pull requests run the reusable **Build** workflow without write permissions.
+- Pushes to `main`, or manual runs of **Release** on `main`, invoke that workflow and publish only after compilation, core tests and package validation succeed.
+- The release job obtains write access only to create the version tag and release. Existing releases are not overwritten.
+- GitHub generates source archives; the installation asset is `CodeTabs-<version>.zip` with a matching `SHA256SUMS.txt` file.
+
+For a new repository, copy the contents of the source archive to its root (including `.github`), push to `main`, and check the Actions tab. The repository must permit Actions and allow the release job's `contents: write` permission. No personal access token is required for the normal workflow.
+
+## Cutting a release
+
+1. Complete the relevant runtime acceptance checks in `COMPATIBILITY.md`.
+2. Change `pluginVersion` in `gradle.properties` and add a matching `## [x.y.z]` section to `CHANGELOG.md`.
+3. Merge the changes into `main` or run **Release** manually on `main`.
+4. Confirm the generated tag, release assets and checksum. Never reuse a released version for changed source code.
+
+The Gradle resource processing step inserts the version into `plugin.xml`; the same value determines the package filename, tag and release title.
