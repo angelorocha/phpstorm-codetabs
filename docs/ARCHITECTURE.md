@@ -10,7 +10,10 @@ CodeTabs has no third-party runtime dependencies. It uses Java, Swing and the In
 | `core.MarkerLayout` | Proportional line mapping, collision grouping and active-symbol selection. |
 | `core.Options` | Display preferences and value comparisons. |
 | `ide.CodeTabsComponent` | Legacy-compatible application lifecycle and editor attachment/disposal. |
-| `ide.SymbolScanner` | Named declaration discovery from PSI roots. |
+| `ide.SymbolScanner` | Shared PSI traversal, source ordering and deduplication; legacy PHP and TypeScript discovery. |
+| `ide.PsiSyntaxNode` | Read-only adapter for optional language PSI, with cached reflection. |
+| `core.JavaScriptProvider`, `core.StylesheetProvider`, `core.HtmlProvider` | Language-specific declaration selection and bounded source previews. |
+| `core.SyntaxNode`, `core.SemanticSource` | Structural input and validated host coordinates for semantic providers. |
 | `ide.CodeTabsPanel` | Marker painting, interaction, folding, navigation, cached overview and listeners. |
 | `ide.ViewToolbar` | Adaptive Swing controls for independent view toggles and quick options. |
 | `ide.MinimapRenderer` | Bounded rendering using the editor's syntax highlighter. |
@@ -25,7 +28,9 @@ The application component registration is intentional for the historical platfor
 
 ## Declaration discovery
 
-The scanner reads the IDE's language PSI under a read action on a pooled thread. It identifies known language declaration interfaces by qualified type name, avoiding direct linkage against particular PHP or JavaScript plugin binaries. Results consist of immutable offsets, line numbers, categories and short signatures; no PSI objects are retained in the view. Results are sorted and deduplicated across mixed-language PSI roots.
+The scanner reads the IDE's language PSI under a read action on a pooled thread. It identifies known language declaration interfaces by qualified type name, avoiding direct linkage against particular PHP, JavaScript, stylesheet or HTML plugin binaries. Results consist of immutable offsets, line numbers, categories and short signatures; no PSI objects are retained in the view. Results are sorted and deduplicated across mixed-language PSI roots.
+
+The scanner shares a single node and symbol budget across language roots. New providers consume syntax nodes and validated host-document ranges rather than parsing the source as free text. The stylesheet provider shares rule selection across CSS, Sass and SCSS. Symbols distinguish their navigation anchor from their containment range and carry a Detailed-only flag. Density and private/type filters act on the immutable results without rescanning valid PSI; stylesheet categories are independent of the existing method and type filters.
 
 Document edits invalidate coordinates and coalesce rescans using a 240 ms timer. Uncommitted PSI is retried without forcibly committing the user's document. Each request carries a generation and document modification stamp; stale results are discarded. The maximum scan size is 1.2 million characters, 120,000 visited nodes and 4,000 declarations per file.
 
@@ -39,4 +44,4 @@ The panel keeps scroll and caret changes separate from document changes, so navi
 
 ## Privacy
 
-The plugin operates on the local document and the existing IDE models. It does not open network connections, send telemetry, collect analytics, read credentials or modify source code. Preferences are stored by the IDE's PropertiesComponent. Build-time network access is used only for build tooling and SDK retrieval.
+The plugin operates on the local document and the existing IDE models. It does not open network connections automatically, send telemetry, collect analytics, read credentials or modify source code. Author links open in the system browser only on explicit user action. Preferences are stored by the IDE's PropertiesComponent. Build-time network access is used only for build tooling and SDK retrieval.

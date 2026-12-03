@@ -155,7 +155,7 @@ final class CodeTabsPanel extends JComponent {
             filtered=Collections.emptyList();groups=Collections.emptyList();markerRail=false;updateSize();return;
         }
         List<Symbol> visible=new ArrayList<Symbol>();
-        for(Symbol s:symbols)if((options.privateMethods||s.kind!=Symbol.Kind.PRIVATE)&&(options.types||s.kind!=Symbol.Kind.TYPE))visible.add(s);
+        for(Symbol s:symbols)if(options.includes(s))visible.add(s);
         filtered=visible;groups=Collections.emptyList();
         // Retain the previous rail during a pending rescan to avoid editor width flicker.
         if(!dirty || !filtered.isEmpty()) markerRail=!filtered.isEmpty();
@@ -165,13 +165,13 @@ final class CodeTabsPanel extends JComponent {
     private boolean dark(){return background.getRed()*0.299+background.getGreen()*0.587+background.getBlue()*0.114<140;}
     private Color symbolColor(Symbol.Kind kind){
         switch(kind){
-            case TYPE:return new Color(126,83,185);
-            case CONSTRUCTOR:return new Color(32,119,119);
-            case PRIVATE:return new Color(151,101,32);
+            case MIXIN:case TYPE:return new Color(126,83,185);
+            case ANIMATION:case CONSTRUCTOR:return new Color(32,119,119);
+            case DIRECTIVE:case PRIVATE:return new Color(151,101,32);
             case PROTECTED:return new Color(158,74,97);
             case STATIC:return new Color(51,119,76);
-            case FUNCTION:return new Color(94,103,124);
-            case SECTION:return new Color(85,114,130);
+            case STYLE_FUNCTION:case FUNCTION:return new Color(94,103,124);
+            case PLACEHOLDER:case SECTION:return new Color(85,114,130);
             default:return new Color(55,106,176);
         }
     }

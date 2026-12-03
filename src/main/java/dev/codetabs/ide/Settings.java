@@ -16,6 +16,7 @@ final class Settings {
         o.privateMethods = flag(p, "privateMethods", true);
         o.types = flag(p, "types", true);
         o.preview = flag(p, "preview", true);
+        o.detailed = !"essential".equals(p.getValue(PREFIX + "density"));
         try { o.width = Math.max(48, Math.min(180, Integer.parseInt(p.getValue(PREFIX + "width")))); }
         catch (NumberFormatException ignored) { }
         return o;
@@ -33,6 +34,7 @@ final class Settings {
         p.setValue(PREFIX + "privateMethods", Boolean.toString(o.privateMethods));
         p.setValue(PREFIX + "types", Boolean.toString(o.types));
         p.setValue(PREFIX + "preview", Boolean.toString(o.preview));
+        p.setValue(PREFIX + "density", o.detailed ? "detailed" : "essential");
         p.setValue(PREFIX + "width", Integer.toString(o.width));
         CodeTabsComponent.refreshAll();
     }

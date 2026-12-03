@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0]
+
+### Added
+
+- Semantic navigation providers for JavaScript, Sass, SCSS, CSS and HTML, with integrated source-order navigation in mixed-language documents.
+- Essential and Detailed density modes with persistent native settings.
+- Author credits in plugin metadata, settings and documentation.
+- Semantic provider tests and navigation fixtures for the supported language families.
+
+### Changed
+
+- Separate stylesheet semantic categories from PHP and JavaScript visibility filters while retaining the existing marker palette.
+- Preserve partial TypeScript recognition, PHP navigation and independent minimap controls.
+
+### Compatibility
+
+- Language-specific recognition depends on the PSI capabilities of the installed IDE. See the compatibility checklist for runtime verification and known limits.
+
 ## [1.1.0]
 
 ### Added
