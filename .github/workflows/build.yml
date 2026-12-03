@@ -41,6 +41,7 @@ jobs:
       - name: Fetch baseline SDK
         env:
           PHPSTORM_SDK_URL: ${{ vars.PHPSTORM_SDK_URL }}
+        shell: bash
         run: |
           sdk=$(scripts/fetch-sdk.sh)
           echo "PHPSTORM_SDK_HOME=$sdk" >> "$GITHUB_ENV"
