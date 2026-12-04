@@ -105,6 +105,7 @@ final class CodeTabsPanel extends JComponent {
     }
     void updateOptions(Options next){
         if(options.same(next))return;
+        if(options.sameExceptGitChanges(next)){options=next.copy();repaint();return;}
         boolean bookmarksChanged=options.bookmarks!=next.bookmarks;
         boolean mapChanged=options.minimap!=next.minimap||options.width!=next.width;
         options=next.copy();
@@ -155,7 +156,7 @@ final class CodeTabsPanel extends JComponent {
             filtered=Collections.emptyList();groups=Collections.emptyList();markerRail=false;updateSize();return;
         }
         List<Symbol> visible=new ArrayList<Symbol>();
-        for(Symbol s:symbols)if((options.privateMethods||s.kind!=Symbol.Kind.PRIVATE)&&(options.types||s.kind!=Symbol.Kind.TYPE))visible.add(s);
+        for(Symbol s:symbols)if(options.includes(s))visible.add(s);
         filtered=visible;groups=Collections.emptyList();
         // Retain the previous rail during a pending rescan to avoid editor width flicker.
         if(!dirty || !filtered.isEmpty()) markerRail=!filtered.isEmpty();
@@ -165,13 +166,13 @@ final class CodeTabsPanel extends JComponent {
     private boolean dark(){return background.getRed()*0.299+background.getGreen()*0.587+background.getBlue()*0.114<140;}
     private Color symbolColor(Symbol.Kind kind){
         switch(kind){
-            case TYPE:return new Color(126,83,185);
-            case CONSTRUCTOR:return new Color(32,119,119);
-            case PRIVATE:return new Color(151,101,32);
+            case MIXIN:case TYPE:return new Color(126,83,185);
+            case ANIMATION:case CONSTRUCTOR:return new Color(32,119,119);
+            case DIRECTIVE:case PRIVATE:return new Color(151,101,32);
             case PROTECTED:return new Color(158,74,97);
             case STATIC:return new Color(51,119,76);
-            case FUNCTION:return new Color(94,103,124);
-            case SECTION:return new Color(85,114,130);
+            case STYLE_FUNCTION:case FUNCTION:return new Color(94,103,124);
+            case PLACEHOLDER:case SECTION:return new Color(85,114,130);
             default:return new Color(55,106,176);
         }
     }
@@ -254,16 +255,19 @@ final class CodeTabsPanel extends JComponent {
         JPopupMenu menu=new JPopupMenu();
         Options current=Settings.load();
         final JCheckBoxMenuItem mini=new JCheckBoxMenuItem("Show minimap",current.minimap);
+        final JCheckBoxMenuItem gitChanges=new JCheckBoxMenuItem("Show Git changes",current.gitChanges);
+        gitChanges.setToolTipText("Highlight uncommitted changes in the minimap when Git integration is available.");
+        gitChanges.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.gitChanges=gitChanges.isSelected();Settings.save(o);}});
         final JCheckBoxMenuItem bookmarks=new JCheckBoxMenuItem("Show semantic bookmarks",current.bookmarks);
         final JCheckBoxMenuItem names=new JCheckBoxMenuItem("Show method names",current.expanded);
         mini.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=mini.isSelected();Settings.save(o);}});
         bookmarks.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.bookmarks=bookmarks.isSelected();Settings.save(o);}});
         names.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.expanded=names.isSelected();Settings.save(o);}});
-        menu.add(mini);menu.add(bookmarks);menu.add(names);menu.addSeparator();
+        menu.add(mini);menu.add(gitChanges);menu.add(bookmarks);menu.add(names);menu.addSeparator();
         JMenuItem settings=new JMenuItem("CodeTabs settings");
         settings.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){ShowSettingsUtil.getInstance().showSettingsDialog(project,"CodeTabs");}});
         JMenuItem defaults=new JMenuItem("Restore default view");
-        defaults.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=true;o.bookmarks=true;o.expanded=true;Settings.save(o);}});
+        defaults.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=true;o.bookmarks=true;o.expanded=true;o.gitChanges=true;Settings.save(o);}});
         menu.add(settings);menu.add(defaults);menu.addSeparator();
         JMenuItem hide=new JMenuItem("Hide CodeTabs");
         hide.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.enabled=false;Settings.save(o);}});

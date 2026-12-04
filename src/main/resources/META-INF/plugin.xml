@@ -2,13 +2,14 @@
     <id>dev.codetabs.phpstorm</id>
     <name>CodeTabs for PhpStorm</name>
     <version>@VERSION@</version>
-    <vendor>CodeTabs</vendor>
+    <vendor url="https://angelorocha.com.br">Angelo Rocha</vendor>
     <description><![CDATA[
         <p>Navigate source files with automatic semantic bookmarks and an optional syntax-colored minimap.</p>
-        <ul><li>Clickable method and class tabs</li><li>Compact and expanded modes</li><li>Independent minimap and bookmark visibility controls</li><li>Automatic grouping of nearby declarations</li><li>Independent panels for split editors</li></ul>
+        <ul><li>Semantic tabs for PHP, JavaScript, Sass, SCSS, CSS and HTML (depending on IDE language support)</li><li>Essential and Detailed bookmark density</li><li>Compact and expanded modes</li><li>Independent minimap and bookmark visibility controls</li><li>Automatic grouping of nearby declarations</li><li>Independent panels for split editors</li></ul>
+        <p>Author: Angelo Rocha &mdash; <a href="https://angelorocha.com.br">Website</a> | <a href="https://www.linkedin.com/in/angelorocha/">LinkedIn</a></p>
         <p>Configure CodeTabs under Settings | Editor | CodeTabs.</p>
     ]]></description>
-    <change-notes><![CDATA[Independent minimap and bookmark toggles, an adaptive toolbar, a quick options menu and reduced processing for hidden views.]]></change-notes>
+    <change-notes><![CDATA[Git change range, overlay and acquisition state components; persistent Git display preference. Native Git acquisition is not enabled and Git indicators are not yet available. Existing semantic navigation and minimap remain independent.]]></change-notes>
     <idea-version since-build="133"/>
     <depends>com.intellij.modules.lang</depends>
     <application-components>

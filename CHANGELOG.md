@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.3.0]
+
+### Added
+
+- Immutable Git change ranges, bounded minimap projection and an independent Swing overlay renderer with collision-aware lanes and tooltips.
+- A bounded acquisition state machine with explicit comparison provenance, generation invalidation, shared document subscriptions and readiness limits.
+- Persistent `Show Git changes` preference and dependency-free tests for the Git change components.
+
+### Availability
+
+- Native Git acquisition is not enabled. The Git preference is stored, but this source version does not display Git indicators in the editor. Native provider integration and IDE runtime verification are required before releasing Git change navigation.
+- The existing semantic navigation and minimap remain independent of these components.
+
+## [1.2.0]
+
+### Added
+
+- Semantic navigation providers for JavaScript, Sass, SCSS, CSS and HTML, with integrated source-order navigation in mixed-language documents.
+- Essential and Detailed density modes with persistent native settings.
+- Author credits in plugin metadata, settings and documentation.
+- Semantic provider tests and navigation fixtures for the supported language families.
+
+### Changed
+
+- Separate stylesheet semantic categories from PHP and JavaScript visibility filters while retaining the existing marker palette.
+- Preserve partial TypeScript recognition, PHP navigation and independent minimap controls.
+
+### Compatibility
+
+- Language-specific recognition depends on the PSI capabilities of the installed IDE. See the compatibility checklist for runtime verification and known limits.
+
 ## [1.1.0]
 
 ### Added
