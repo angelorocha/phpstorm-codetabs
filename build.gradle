@@ -64,8 +64,14 @@ tasks.register('gitChangeRequestsTest', JavaExec) {
     mainClass.set('dev.codetabs.core.GitChangeRequestsTest')
     javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
 }
+tasks.register('gitNativeProbeTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.GitNativeProbeTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
 // CoreTest also runs the headless ViewToolbarTest suite.
-tasks.named('check') { dependsOn 'coreTest', 'semanticProviderTest', 'gitChangeTest', 'gitChangeRequestsTest' }
+tasks.named('check') { dependsOn 'coreTest', 'semanticProviderTest', 'gitChangeTest', 'gitChangeRequestsTest', 'gitNativeProbeTest' }
 
 tasks.register('buildPlugin', Zip) {
     dependsOn 'jar'
