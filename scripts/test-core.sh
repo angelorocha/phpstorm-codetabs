@@ -11,3 +11,5 @@ java -cp "$OUT" dev.codetabs.core.GitChangeRequestsTest
 java -cp "$OUT" dev.codetabs.core.GitNativeProbeTest
 
 java -cp "$OUT" dev.codetabs.core.GitNativeRangesTest
+
+java -cp "$OUT" dev.codetabs.core.NativeTopicAccessTest

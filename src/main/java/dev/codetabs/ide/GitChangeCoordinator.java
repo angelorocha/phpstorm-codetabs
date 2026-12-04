@@ -37,6 +37,7 @@ final class GitChangeCoordinator {
         volatile Entry[] active = new Entry[0];
         volatile boolean released;
         boolean listeners, repositoryListener, repositoryUnavailable;
+        String listenerFailure = "Project VCS event subscription unavailable";
         Disposable repositoryLifetime;
         ProjectDemand(Project project) { this.project = project; }
         void updateActive() { active = documents.values().toArray(new Entry[documents.size()]); }
@@ -57,6 +58,7 @@ final class GitChangeCoordinator {
         volatile boolean released;
         long publishedEpoch = -1;
         Object tracker;
+        String detail = "Waiting for native VCS data";
         Disposable trackerLifetime;
         Entry(ProjectDemand owner, Document document, GitChangeRequests.Subscription demand) {
             this.owner = owner; this.document = document; this.demand = demand;
@@ -69,6 +71,14 @@ final class GitChangeCoordinator {
             return file == identity.file && file.isValid() && identity.currentPath.equals(file.getPath())
                     && ((VirtualFile) identity.root).isValid() && publishedEpoch == epoch.get();
         }
+        String status() {
+            if (!owner.listeners) return owner.listenerFailure;
+            if (released) return "Inactive";
+            if (owner.repositoryUnavailable) return owner.listenerFailure;
+            GitChangeRequests.State state = demand.state();
+            if (state == GitChangeRequests.State.READY && !visible()) return "Refreshing";
+            return state.name() + ": " + detail;
+        }
         void signal(boolean edit) {
             if (released) return;
             epoch.incrementAndGet();
@@ -77,6 +87,7 @@ final class GitChangeCoordinator {
                 queued.set(false);
                 if (released || closed || owner.project.isDisposed() || !owner.listeners || owner.repositoryUnavailable) return;
                 boolean edit = editPending.getAndSet(false);
+                detail = "Waiting for native VCS data";
                 requests.refreshPending(demand, document.getModificationStamp(), document.getTextLength(), document.getLineCount(), now(), edit);
                 repaintPanels(); schedule();
             }});
@@ -103,8 +114,8 @@ final class GitChangeCoordinator {
                 p = new ProjectDemand(project); projects.put(project, p);
                 try { NativeGitProvider.listenProject(project, p.lifetime, p.changed); p.listeners = true; }
                 catch (ProcessCanceledException canceled) { p.release(); projects.remove(project); demand.close(); throw canceled; }
-                catch (Exception unavailable) { p.listeners = false; p.release(); }
-                catch (LinkageError unavailable) { p.listeners = false; p.release(); }
+                catch (Exception unavailable) { p.listenerFailure = "Project VCS events: " + NativeGitProvider.failureLabel(unavailable); p.listeners = false; p.release(); }
+                catch (LinkageError unavailable) { p.listenerFailure = "Project VCS events: " + NativeGitProvider.failureLabel(unavailable); p.listeners = false; p.release(); }
             }
             e = new Entry(p, doc, demand); p.documents.put(doc, e); p.updateActive();
         }
@@ -160,8 +171,8 @@ final class GitChangeCoordinator {
                             sample[0] = NativeGitProvider.capture(entry.owner.project, entry.document, request);
                     }});
                 } catch (ProcessCanceledException canceled) { throw canceled; }
-                catch (RuntimeException unavailable) { sample[0] = new NativeGitProvider.Sample().status(GitChangeRequests.Outcome.UNAVAILABLE); }
-                catch (LinkageError unavailable) { sample[0] = new NativeGitProvider.Sample().status(GitChangeRequests.Outcome.UNSUPPORTED); }
+                catch (RuntimeException unavailable) { sample[0] = new NativeGitProvider.Sample().status(GitChangeRequests.Outcome.UNAVAILABLE); sample[0].detail = "Native capture: " + NativeGitProvider.failureLabel(unavailable); }
+                catch (LinkageError unavailable) { sample[0] = new NativeGitProvider.Sample().status(GitChangeRequests.Outcome.UNSUPPORTED); sample[0].detail = "Native capture: " + NativeGitProvider.failureLabel(unavailable); }
                 finally { SwingUtilities.invokeLater(new Runnable() { public void run() { completed(entry, request, epoch, sample[0]); }}); }
             }});
         } catch (RuntimeException failure) {
@@ -178,12 +189,17 @@ final class GitChangeCoordinator {
             if (!closed && !e.released && !e.owner.project.isDisposed() && e.epoch.get() == epoch
                     && e.document.getModificationStamp() == request.stamp && !request.isCanceled(now()) && sample != null) {
                 result = sample.result;
+                e.detail = sample.detail;
                 boolean newListener = false;
                 if (sample.repositoryType != null && !e.owner.repositoryListener) {
                     e.owner.repositoryLifetime = Disposer.newDisposable();
                     try {
                         NativeGitProvider.listenRepository(e.owner.project, e.owner.repositoryLifetime, sample.repositoryType, e.owner.changed);
                         e.owner.repositoryListener = true; newListener = true;
+                    } catch (Exception unavailable) {
+                        e.owner.listenerFailure = "Git repository events: " + NativeGitProvider.failureLabel(unavailable); throw unavailable;
+                    } catch (LinkageError unavailable) {
+                        e.owner.listenerFailure = "Git repository events: " + NativeGitProvider.failureLabel(unavailable); throw unavailable;
                     } finally {
                         if (!e.owner.repositoryListener) {
                             Disposer.dispose(e.owner.repositoryLifetime); e.owner.repositoryLifetime = null; e.owner.repositoryUnavailable = true;
@@ -199,13 +215,13 @@ final class GitChangeCoordinator {
                     }
                 }
                 // Re-read after subscribing: a change between the worker read and registration cannot become visible.
-                if (newListener || e.epoch.get() != epoch) result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.PENDING);
+                if (newListener || e.epoch.get() != epoch) { e.detail = "Rechecking after event subscription"; result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.PENDING); }
                 if (result.outcome == GitChangeRequests.Outcome.READY && (!e.owner.repositoryListener || e.tracker == null))
                     result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.UNSUPPORTED);
             }
         } catch (ProcessCanceledException canceled) { result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.CANCELED); throw canceled; }
-        catch (Exception unavailable) { e.detachTracker(); result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.UNSUPPORTED); }
-        catch (LinkageError unavailable) { e.detachTracker(); result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (Exception unavailable) { e.detail = "VCS event subscription: " + NativeGitProvider.failureLabel(unavailable); e.detachTracker(); result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (LinkageError unavailable) { e.detail = "VCS event subscription: " + NativeGitProvider.failureLabel(unavailable); e.detachTracker(); result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.UNSUPPORTED); }
         finally {
             if (requests.finish(request, result, now())) e.publishedEpoch = epoch;
             if (!e.released) e.repaintPanels();

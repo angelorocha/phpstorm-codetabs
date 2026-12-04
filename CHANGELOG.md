@@ -10,6 +10,11 @@
 - Automatic native changelist tracker acquisition, shared editor subscriptions and event-driven overlay refresh for eligible tracked files.
 - Validation of cached revision identity and native range coordinates before publication.
 
+### Fixed
+
+- Resolve native tracker event subscriptions through the manager API and support public Kotlin companion topic access.
+- Expose the current Git acquisition state in the options menu without reading file contents or contacting Git during menu rendering.
+
 ### Availability
 
 - Native acquisition is enabled for the compatible changelist tracker only. Staging-area-specific trackers, new files, uncertain paths and ambiguous ranges are suppressed. Automatic acquisition and event delivery require IDE runtime verification before release.

@@ -305,7 +305,12 @@ final class CodeTabsPanel extends JComponent {
         mini.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=mini.isSelected();Settings.save(o);}});
         bookmarks.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.bookmarks=bookmarks.isSelected();Settings.save(o);}});
         names.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.expanded=names.isSelected();Settings.save(o);}});
-        menu.add(mini);menu.add(gitChanges);menu.add(bookmarks);menu.add(names);menu.addSeparator();
+        menu.add(mini);menu.add(gitChanges);
+        if(current.gitChanges&&current.minimap){
+            JMenuItem status=new JMenuItem("Git status: "+(gitEntry==null?"No active acquisition":gitEntry.status()));
+            status.setEnabled(false);menu.add(status);
+        }
+        menu.add(bookmarks);menu.add(names);menu.addSeparator();
         JMenuItem settings=new JMenuItem("CodeTabs settings");
         settings.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){ShowSettingsUtil.getInstance().showSettingsDialog(project,"CodeTabs");}});
         JMenuItem defaults=new JMenuItem("Restore default view");
