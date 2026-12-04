@@ -24,12 +24,13 @@ public final class GitChangeRequests {
     public static final class Request {
         private final Entry entry;
         public final GitChangeContext context;
+        public final Object project, document;
         public final long stamp, generation, deadline;
         public final int textLength, logicalLines;
         private volatile boolean canceled;
 
         private Request(Entry entry, long now) {
-            this.entry = entry; context = entry.context; stamp = entry.stamp; generation = entry.generation;
+            this.entry = entry; context = entry.context; project = entry.project.project; document = entry.document; stamp = entry.stamp; generation = entry.generation;
             textLength = entry.textLength; logicalLines = entry.logicalLines; deadline = now + DEADLINE;
         }
         public boolean isCanceled(long now) { return canceled || now >= deadline; }
@@ -67,7 +68,8 @@ public final class GitChangeRequests {
     private static final class Publication {
         final Request request;
         final GitChangeSnapshot snapshot;
-        Publication(Request request, GitChangeSnapshot snapshot) { this.request = request; this.snapshot = snapshot; }
+        final GitChangeContext context;
+        Publication(Request request, GitChangeSnapshot snapshot, GitChangeContext context) { this.request = request; this.snapshot = snapshot; this.context = context; }
     }
 
     private static final class ProjectEntries {
@@ -98,8 +100,18 @@ public final class GitChangeRequests {
         /** Nonblocking paint/hit read. The caller supplies the current identity and document stamp. */
         public GitChangeSnapshot snapshot(GitChangeContext current, long stamp) {
             Publication p = entry.publication;
-            if (closed || p == null || p.request.stamp != stamp || !p.request.context.same(current)) return null;
+            if (closed || p == null || p.request.stamp != stamp || !p.context.same(current)) return null;
             return p == entry.publication && !closed ? p.snapshot : null;
+        }
+        /** For a demand whose identity is resolved by the worker, never by the paint path. */
+        public GitChangeSnapshot snapshot(long stamp) {
+            Publication p = entry.publication;
+            if (closed || p == null || p.request.stamp != stamp) return null;
+            return p == entry.publication && !closed ? p.snapshot : null;
+        }
+        public GitChangeContext context(long stamp) {
+            Publication p = entry.publication;
+            return closed || p == null || p.request.stamp != stamp || p != entry.publication ? null : p.context;
         }
         public void close() { release(this); }
     }
@@ -112,19 +124,30 @@ public final class GitChangeRequests {
 
     /** Null denotes a closed service, closing project or exhausted admission budget. The caller must exclude disposed projects and retry admission on demand release. */
     public synchronized Subscription subscribe(GitChangeContext context, long stamp, int length, int lines, long now) {
-        if (closed) return null;
         if (context == null) throw new IllegalArgumentException("Missing document identity");
-        ProjectEntries project = projects.get(context.project);
+        return subscribeInternal(context.project, context.document, context, stamp, length, lines, now);
+    }
+
+    /** Admit a demand before its native HEAD identity has been resolved. */
+    public synchronized Subscription subscribePending(Object project, Object document, long stamp, int length, int lines, long now) {
+        if (project == null || document == null) throw new IllegalArgumentException("Missing document identity");
+        return subscribeInternal(project, document, null, stamp, length, lines, now);
+    }
+
+    private Subscription subscribeInternal(Object projectIdentity, Object documentIdentity, GitChangeContext context,
+                                           long stamp, int length, int lines, long now) {
+        if (closed) return null;
+        ProjectEntries project = projects.get(projectIdentity);
         if (project != null && project.closed) return null;
-        Entry entry = project == null ? null : project.documents.get(context.document);
+        Entry entry = project == null ? null : project.documents.get(documentIdentity);
         if (entry == null) {
             if (trackers >= GLOBAL_TRACKERS || (project != null && project.documents.size() >= PROJECT_TRACKERS)) return null;
             if (project == null) {
-                project = new ProjectEntries(context.project); projects.put(context.project, project); rotation.add(project);
+                project = new ProjectEntries(projectIdentity); projects.put(projectIdentity, project); rotation.add(project);
             }
-            entry = new Entry(project, context.document); project.documents.put(context.document, entry); trackers++;
+            entry = new Entry(project, documentIdentity); project.documents.put(documentIdentity, entry); trackers++;
         }
-        if (entry.subscribers++ == 0 || !context.same(entry.context) || stamp != entry.stamp
+        if (entry.subscribers++ == 0 || (context != null && !context.same(entry.context)) || stamp != entry.stamp
                 || length != entry.textLength || lines != entry.logicalLines)
             reset(entry, context, stamp, length, lines, now);
         return new Subscription(entry);
@@ -146,6 +169,11 @@ public final class GitChangeRequests {
         if (context == null || context.project != e.project.project || context.document != e.document)
             throw new IllegalArgumentException("Document identity changed");
         reset(e, context, stamp, length, lines, now + (edit ? EDIT_DELAY : VCS_DELAY));
+    }
+
+    public synchronized void refreshPending(Subscription subscription, long stamp, int length, int lines, long now, boolean edit) {
+        Entry e = active(subscription);
+        if (e != null) reset(e, null, stamp, length, lines, now + (edit ? EDIT_DELAY : VCS_DELAY));
     }
 
     /** Mark unresolved/ineligible native contexts without fabricating a clean snapshot. */
@@ -201,9 +229,10 @@ public final class GitChangeRequests {
             if (request.isCanceled(now) || result == null) { e.state = State.FAILED; }
             else switch (result.outcome) {
                 case READY:
-                    if (request.context.same(result.observedContext) && request.stamp == result.observedStamp
+                    if ((request.context == null ? result.observedContext.project == request.project && result.observedContext.document == request.document
+                            : request.context.same(result.observedContext)) && request.stamp == result.observedStamp
                             && request.textLength == result.snapshot.textLength && request.logicalLines == result.snapshot.logicalLines) {
-                        e.publication = new Publication(request, result.snapshot); e.state = State.READY; accepted = true;
+                        e.context = result.observedContext; e.publication = new Publication(request, result.snapshot, result.observedContext); e.state = State.READY; accepted = true;
                     } else e.state = State.FAILED;
                     break;
                 case PENDING:

@@ -7,10 +7,12 @@
 - Immutable Git change ranges, bounded minimap projection and an independent Swing overlay renderer with collision-aware lanes and tooltips.
 - A bounded acquisition state machine with explicit comparison provenance, generation invalidation, shared document subscriptions and readiness limits.
 - Persistent `Show Git changes` preference and dependency-free tests for the Git change components.
+- Automatic native changelist tracker acquisition, shared editor subscriptions and event-driven overlay refresh for eligible tracked files.
+- Validation of cached revision identity and native range coordinates before publication.
 
 ### Availability
 
-- Native Git acquisition is not enabled. The Git preference is stored, but this source version does not display Git indicators in the editor. Native provider integration and IDE runtime verification are required before releasing Git change navigation.
+- Native acquisition is enabled for the compatible changelist tracker only. Staging-area-specific trackers, new files, uncertain paths and ambiguous ranges are suppressed. Automatic acquisition and event delivery require IDE runtime verification before release.
 - The existing semantic navigation and minimap remain independent of these components.
 
 ## [1.2.0]

@@ -13,7 +13,7 @@ public final class GitChangeView {
 
     /** Takes ownership of a panel subscription, not ownership of the native tracker. */
     public void bind(GitChangeRequests.Subscription next, GitChangeContext identity) {
-        if ((next == null) != (identity == null)) throw new IllegalArgumentException("Incomplete view binding");
+        if (next == null && identity != null) throw new IllegalArgumentException("Incomplete view binding");
         if (subscription != null && subscription != next) subscription.close();
         subscription = next;
         context = identity;
@@ -23,7 +23,7 @@ public final class GitChangeView {
     public void clear() { bind(null, null); }
 
     public GitChangeLayout layout(long stamp, int textLength, int lines, int mapWidth, int mapHeight) {
-        GitChangeSnapshot snapshot = subscription == null ? null : subscription.snapshot(context, stamp);
+        GitChangeSnapshot snapshot = subscription == null ? null : snapshot(stamp);
         if (snapshot == null || snapshot.textLength != textLength || snapshot.logicalLines != lines) {
             resetProjection();
             return null;
@@ -35,11 +35,15 @@ public final class GitChangeView {
             layout = GitChangeLayout.project(snapshot, mapWidth, mapHeight);
         }
         // A VCS event can invalidate the publication while projection is in progress.
-        if (subscription.snapshot(context, stamp) != snapshot) {
+        if (snapshot(stamp) != snapshot) {
             resetProjection();
             return null;
         }
         return layout;
+    }
+
+    private GitChangeSnapshot snapshot(long stamp) {
+        return subscription == null ? null : context == null ? subscription.snapshot(stamp) : subscription.snapshot(context, stamp);
     }
 
     private void resetProjection() { projected = null; layout = null; width = height = 0; }

@@ -1,0 +1,191 @@
+package dev.codetabs.ide;
+
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.vfs.VirtualFile;
+import dev.codetabs.core.GitChangeSnapshot;
+import dev.codetabs.ide.git.GitChangeContext;
+import dev.codetabs.ide.git.GitChangeRequests;
+import dev.codetabs.ide.git.GitNativeRanges;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.List;
+
+/** Optional cached VCS adapter. No Git commands, content loads or tracker ownership. */
+final class NativeGitProvider {
+    private static final String MANAGER = "com.intellij.openapi.vcs.impl.LineStatusTrackerManager";
+    private static final String TRACKER = "com.intellij.openapi.vcs.ex.ChangelistsLocalLineStatusTracker";
+    private static final String VCS = "com.intellij.openapi.vcs.";
+    private static final ClassLoader LOADER = NativeGitProvider.class.getClassLoader();
+
+    static final class Sample {
+        Object tracker;
+        Class<?> repositoryType;
+        GitChangeRequests.Result result = GitChangeRequests.Result.status(GitChangeRequests.Outcome.PENDING);
+        Sample status(GitChangeRequests.Outcome outcome) { result = GitChangeRequests.Result.status(outcome); return this; }
+    }
+
+    static Sample capture(Project project, Document document, GitChangeRequests.Request request) {
+        Sample sample = new Sample();
+        try {
+            if (project.isDisposed() || document.getModificationStamp() != request.stamp) return sample.status(GitChangeRequests.Outcome.CANCELED);
+            VirtualFile file = FileDocumentManager.getInstance().getFile(document);
+            if (file == null || !file.isValid() || file.getFileType().isBinary() || !Boolean.TRUE.equals(invoke(VirtualFile.class, file, "isInLocalFileSystem", new Class<?>[0])))
+                return sample.status(GitChangeRequests.Outcome.INELIGIBLE);
+            Class<?> vmType = type(VCS + "ProjectLevelVcsManager");
+            Object vm = invoke(vmType, null, "getInstance", new Class<?>[]{Project.class}, project);
+            Object vcs = invoke(vmType, vm, "getVcsFor", new Class<?>[]{VirtualFile.class}, file);
+            if (vcs == null || !"Git".equals(invoke(type(VCS + "AbstractVcs"), vcs, "getName", new Class<?>[0]))) return sample.status(GitChangeRequests.Outcome.INELIGIBLE);
+            Object root = invoke(vmType, vm, "getVcsRootFor", new Class<?>[]{VirtualFile.class}, file);
+            if (!(root instanceof VirtualFile) || !((VirtualFile) root).isValid()) return sample;
+            // Resolve the optional Git API through the installed VCS implementation's loader.
+            ClassLoader gitLoader = vcs.getClass().getClassLoader();
+            Class<?> repoManagerType = Class.forName("git4idea.repo.GitRepositoryManager", false, gitLoader);
+            Class<?> repoType = Class.forName("git4idea.repo.GitRepository", false, gitLoader);
+            sample.repositoryType = repoType;
+            Object changeProvider = get(vcs, "getChangeProvider");
+            if (changeProvider == null || !Boolean.FALSE.equals(get(changeProvider, "isRefreshInProgress"))) return sample;
+            Object repoManager = existing(project, repoManagerType);
+            if (repoManager == null) return sample;
+            Object repo = invoke(repoManagerType, repoManager, "getRepositoryForRootQuick", new Class<?>[]{VirtualFile.class}, root);
+            if (!repoType.isInstance(repo) || invoke(repoType, repo, "getRoot", new Class<?>[0]) != root) return sample;
+            Object revision = invoke(repoType, repo, "getCurrentRevision", new Class<?>[0]);
+            if (!(revision instanceof String) || !((String) revision).matches("[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")) return sample;
+            Class<?> clmType = type(VCS + "changes.ChangeListManager");
+            Object clm = invoke(clmType, null, "getInstance", new Class<?>[]{Project.class}, project);
+            Object status = invoke(clmType, clm, "getStatus", new Class<?>[]{VirtualFile.class}, file);
+            Class<?> statusType = type(VCS + "FileStatus");
+            if (status != statusType.getField("MODIFIED").get(null) && status != statusType.getField("NOT_CHANGED").get(null))
+                return sample.status(GitChangeRequests.Outcome.INELIGIBLE);
+            Object change = invoke(clmType, clm, "getChange", new Class<?>[]{VirtualFile.class}, file);
+            // Only accept a tracked comparison whose cached before revision agrees with the root HEAD.
+            if (change == null) return sample;
+            Object before = get(change, "getBeforeRevision");
+            if (before == null) return sample.status(GitChangeRequests.Outcome.INELIGIBLE);
+            Class<?> contentType = type(VCS + "changes.ContentRevision");
+            Object path = invoke(contentType, before, "getFile", new Class<?>[0]);
+            String currentPath = file.getPath();
+            if (path == null || !currentPath.equals(invoke(type(VCS + "FilePath"), path, "getPath", new Class<?>[0])))
+                return sample.status(GitChangeRequests.Outcome.UNSUPPORTED);
+            Object beforeRevision = invoke(contentType, before, "getRevisionNumber", new Class<?>[0]);
+            if (beforeRevision == null || !revision.equals(invoke(type(VCS + "history.VcsRevisionNumber"), beforeRevision, "asString", new Class<?>[0]))) return sample;
+            Class<?> managerType = type(MANAGER);
+            Object manager = existing(project, managerType.getMethod("getInstance", Project.class).getReturnType());
+            if (manager == null) return sample;
+            Object tracker = invoke(managerType, manager, "getLineStatusTracker", new Class<?>[]{Document.class}, document);
+            if (tracker == null) return sample;
+            if (!TRACKER.equals(tracker.getClass().getName())) return sample.status(GitChangeRequests.Outcome.UNSUPPORTED);
+            sample.tracker = tracker;
+            if (!ready(managerType, manager, tracker, document)) return sample;
+            Object base = get(tracker, "getVcsDocument");
+            if (!(base instanceof Document)) return sample;
+            Document baseDocument = (Document) base;
+            long baseStamp = baseDocument.getModificationStamp();
+            if (!GitChangeSnapshot.withinBudget(baseDocument.getTextLength(), baseDocument.getLineCount())
+                    || !GitChangeSnapshot.withinBudget(document.getTextLength(), document.getLineCount())) return sample.status(GitChangeRequests.Outcome.UNSUPPORTED);
+            Object ranges = get(tracker, "getRanges");
+            if (!(ranges instanceof List)) return sample;
+            List<?> nativeRanges = (List<?>) ranges;
+            if (nativeRanges.size() > GitChangeSnapshot.MAX_RANGES) return sample.status(GitChangeRequests.Outcome.UNSUPPORTED);
+            int[][] coordinates = new int[nativeRanges.size()][4];
+            int i = 0;
+            for (Object range : nativeRanges) {
+                if (range == null || request.isCanceled(GitChangeCoordinator.now())) return sample.status(GitChangeRequests.Outcome.CANCELED);
+                coordinates[i++] = new int[]{number(range, "getLine1"), number(range, "getLine2"), number(range, "getVcsLine1"), number(range, "getVcsLine2")};
+            }
+            GitChangeSnapshot snapshot = GitNativeRanges.translate(document.getCharsSequence(), document.getLineCount(), baseDocument.getCharsSequence(), baseDocument.getLineCount(), coordinates);
+            if (snapshot == null) return sample.status(GitChangeRequests.Outcome.UNSUPPORTED);
+            if (!ready(managerType, manager, tracker, document) || baseDocument.getModificationStamp() != baseStamp
+                    || get(tracker, "getVcsDocument") != base || document.getModificationStamp() != request.stamp
+                    || !revision.equals(invoke(repoType, repo, "getCurrentRevision", new Class<?>[0]))
+                    || !currentPath.equals(file.getPath()) || !Boolean.FALSE.equals(get(changeProvider, "isRefreshInProgress"))) return sample;
+            GitChangeContext context = new GitChangeContext(project, document, file, root, currentPath,
+                    GitChangeContext.Base.HEAD, currentPath, (String) revision);
+            sample.result = GitChangeRequests.Result.ready(context, request.stamp, GitChangeRequests.Source.NATIVE_HEAD_RANGES, snapshot);
+            return sample;
+        } catch (ClassNotFoundException ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (NoSuchMethodException ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (NoSuchFieldException ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (IllegalAccessException ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (SecurityException ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (LinkageError ex) { return sample.status(GitChangeRequests.Outcome.UNSUPPORTED); }
+        catch (IllegalArgumentException ex) { return sample.status(GitChangeRequests.Outcome.UNAVAILABLE); }
+    }
+
+    private static boolean ready(Class<?> managerType, Object manager, Object tracker, Document document) throws NoSuchMethodException, IllegalAccessException {
+        return get(tracker, "getDocument") == document && Boolean.TRUE.equals(get(tracker, "isValid"))
+                && Boolean.TRUE.equals(get(tracker, "isOperational"))
+                && Boolean.FALSE.equals(invoke(managerType, manager, "hasPendingUpdate", new Class<?>[]{Document.class}, document))
+                && invoke(managerType, manager, "getLineStatusTracker", new Class<?>[]{Document.class}, document) == tracker;
+    }
+
+    static void listenProject(Project project, Disposable lifetime, Runnable callback) throws Exception {
+        topic(project, lifetime, type(MANAGER), "TOPIC", type(MANAGER + "$Listener"), callback);
+        topic(project, lifetime, type(VCS + "changes.ChangeListListener"), "TOPIC", type(VCS + "changes.ChangeListListener"), callback);
+        topic(project, lifetime, type(VCS + "FileStatusListener"), "TOPIC", type(VCS + "FileStatusListener"), callback);
+        topic(project, lifetime, type(VCS + "ProjectLevelVcsManager"), "VCS_CONFIGURATION_CHANGED", null, callback);
+    }
+
+    static void listenRepository(Project project, Disposable lifetime, Class<?> repoType, Runnable callback) throws Exception {
+        topic(project, lifetime, repoType, "GIT_REPO_CHANGE", Class.forName("git4idea.repo.GitRepositoryChangeListener", false, repoType.getClassLoader()), callback);
+        Class<?> refresh = Class.forName("git4idea.status.GitRefreshListener", false, repoType.getClassLoader());
+        topic(project, lifetime, refresh, "TOPIC", refresh, callback);
+    }
+
+    static void listenTracker(Object tracker, Disposable lifetime, Runnable callback) throws Exception {
+        Class<?> listener = type(VCS + "ex.LineStatusTrackerListener");
+        invoke(tracker.getClass(), tracker, "addListener", new Class<?>[]{listener, Disposable.class}, proxy(listener, callback), lifetime);
+    }
+
+    private static void topic(Project project, Disposable lifetime, Class<?> owner, String field, Class<?> listener, Runnable callback) throws Exception {
+        Object topic = owner.getField(field).get(null);
+        Class<?> topicType = type("com.intellij.util.messages.Topic");
+        Object actual = invoke(topicType, topic, "getListenerClass", new Class<?>[0]);
+        if (!(actual instanceof Class) || !((Class<?>) actual).isInterface() || (listener != null && actual != listener))
+            throw new IllegalArgumentException("Unexpected listener type");
+        listener = (Class<?>) actual;
+        Object bus = invoke(Project.class, project, "getMessageBus", new Class<?>[0]);
+        Object connection = invoke(type("com.intellij.util.messages.MessageBus"), bus, "connect", new Class<?>[]{Disposable.class}, lifetime);
+        invoke(type("com.intellij.util.messages.MessageBusConnection"), connection, "subscribe", new Class<?>[]{topicType, Object.class}, topic, proxy(listener, callback));
+    }
+
+    private static Object proxy(Class<?> listener, final Runnable callback) {
+        return Proxy.newProxyInstance(listener.getClassLoader(), new Class<?>[]{listener}, new InvocationHandler() {
+            public Object invoke(Object proxy, Method method, Object[] args) {
+                if (method.getDeclaringClass() == Object.class) {
+                    if ("hashCode".equals(method.getName())) return Integer.valueOf(System.identityHashCode(proxy));
+                    if ("equals".equals(method.getName())) return Boolean.valueOf(proxy == args[0]);
+                    return "CodeTabs VCS listener";
+                }
+                if (method.getReturnType() == Void.TYPE) callback.run();
+                return null;
+            }
+        });
+    }
+
+    private static Class<?> type(String name) throws ClassNotFoundException { return Class.forName(name, false, LOADER); }
+    private static Object existing(Project project, Class<?> service) throws NoSuchMethodException, IllegalAccessException {
+        return invoke(Project.class, project, "getServiceIfCreated", new Class<?>[]{Class.class}, service);
+    }
+    private static int number(Object object, String name) throws NoSuchMethodException, IllegalAccessException {
+        Object value = get(object, name);
+        if (!(value instanceof Integer)) throw new IllegalArgumentException("Unexpected range coordinate");
+        return ((Integer) value).intValue();
+    }
+    private static Object get(Object target, String name) throws NoSuchMethodException, IllegalAccessException {
+        return invoke(target.getClass(), target, name, new Class<?>[0]);
+    }
+    private static Object invoke(Class<?> owner, Object target, String name, Class<?>[] params, Object... args) throws NoSuchMethodException, IllegalAccessException {
+        try { return owner.getMethod(name, params).invoke(target, args); }
+        catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalArgumentException("Native VCS call failed", cause);
+        }
+    }
+}

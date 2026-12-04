@@ -42,7 +42,7 @@ Choose **Semantic bookmark density** in the native settings. Detailed (the defau
 
 ### Git change navigation availability
 
-The 1.3.0 source includes independent Git change range, projection and acquisition state components. Native Git acquisition is not enabled in this version. **Show Git changes** in settings and the quick menu stores the preference, but does not yet display Git indicators. Existing minimap and semantic navigation are unaffected.
+**Show Git changes** enables automatic added (green), modified (blue) and deleted (red) indicators for eligible tracked files when the installed IDE exposes the compatible native changelist tracker. The strip is independent of the semantic bookmarks and syntax minimap. Hover over an indicator for its line information. Unsupported trackers, missing or mismatched revision metadata and unavailable native services leave the minimap unchanged. The staging-area-specific tracker, new files and uncertain rename or line-ending cases are not supported by this adapter. Runtime verification of automatic acquisition and event delivery is pending.
 
 ## Compatibility
 

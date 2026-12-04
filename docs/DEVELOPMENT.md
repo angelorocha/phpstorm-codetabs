@@ -41,7 +41,7 @@ To run the dependency-free core, semantic provider, headless Swing toolbar, Git 
 bash scripts/test-core.sh
 ```
 
-The semantic provider tests use synthetic syntax nodes to exercise rule selection, density and coordinates. They do not validate the IDE parser or the PSI adapter. The Git component tests use validated synthetic ranges and a fake clock; they do not validate native Git acquisition or IDE event delivery. Use the language fixtures and compatibility checklist for runtime acceptance.
+The semantic provider tests use synthetic syntax nodes to exercise rule selection, density and coordinates. They do not validate the IDE parser or the PSI adapter. The Git component tests use validated synthetic ranges, normalized text pairs and a fake clock; they do not validate native Git acquisition or IDE event delivery. Use the language fixtures and compatibility checklist for runtime acceptance.
 
 To validate a compiled installation archive:
 

@@ -46,9 +46,11 @@ final class CodeTabsPanel extends JComponent {
     private RangeHighlighter flash;
     private final Timer scanTimer, flashTimer, themeTimer;
     private final ViewToolbar toolbar;
+    private final GitChangeCoordinator git;
+    private GitChangeCoordinator.Entry gitEntry;
     private final GitChangeView gitView = new GitChangeView();
     private final DocumentListener changes = new DocumentListener() {
-        public void beforeDocumentChange(DocumentEvent event) { }
+        public void beforeDocumentChange(DocumentEvent event) { if(gitEntry!=null)gitEntry.signal(true); }
         public void documentChanged(DocumentEvent event) {
             scanGeneration++; retries=0; dirty=true; renderedStamp=Long.MIN_VALUE;
             symbols=Collections.emptyList(); filter(); clearFlash();
@@ -64,7 +66,8 @@ final class CodeTabsPanel extends JComponent {
     private final VisibleAreaListener scroll = new VisibleAreaListener() {
         public void visibleAreaChanged(VisibleAreaEvent event) { if(options.minimap) repaint(); }
     };
-    CodeTabsPanel(EditorEx initialEditor, Options initialOptions) {
+    CodeTabsPanel(EditorEx initialEditor, Options initialOptions, GitChangeCoordinator git) {
+        this.git=git;
         this.editor=initialEditor;
         this.document=initialEditor.getDocument();
         this.project=initialEditor.getProject();
@@ -102,6 +105,9 @@ final class CodeTabsPanel extends JComponent {
         addMouseListener(mouse);addMouseMotionListener(mouse);addMouseWheelListener(mouse);
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"symbols");
         getActionMap().put("symbols",new AbstractAction(){public void actionPerformed(ActionEvent e){if(options.bookmarks&&!filtered.isEmpty())showSymbols(filtered,getWidth()/2,contentTop());}});
+        addHierarchyListener(new HierarchyListener(){public void hierarchyChanged(HierarchyEvent event){
+            if((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0) syncGitDemand();
+        }});
         updateSize();
     }
     void start(){
@@ -109,14 +115,15 @@ final class CodeTabsPanel extends JComponent {
         editor.getScrollingModel().addVisibleAreaListener(scroll);
         if(options.bookmarks)scanTimer.start();
         themeTimer.start();
+        syncGitDemand();
     }
     void updateOptions(Options next){
         if(options.same(next))return;
-        if(options.sameExceptGitChanges(next)){options=next.copy();if(!gitDemand())gitView.clear();repaint();return;}
+        if(options.sameExceptGitChanges(next)){options=next.copy();syncGitDemand();repaint();return;}
         boolean bookmarksChanged=options.bookmarks!=next.bookmarks;
         boolean mapChanged=options.minimap!=next.minimap||options.width!=next.width;
         options=next.copy();
-        if(!gitDemand())gitView.clear();
+        syncGitDemand();
         if(bookmarksChanged){
             scanGeneration++;retries=0;dirty=true;scanTimer.stop();
             symbols=Collections.emptyList();markerRail=false;clearFlash();
@@ -128,15 +135,26 @@ final class CodeTabsPanel extends JComponent {
         toolbar.sync(options);filter();repaint();
     }
     private boolean gitDemand(){return !closed&&options.enabled&&options.minimap&&options.gitChanges;}
+    private void syncGitDemand(){
+        if(gitDemand()&&isShowing()&&!editor.isDisposed()&&!project.isDisposed()){
+            if(gitEntry==null)gitEntry=git.attach(this,project,document);
+        }else releaseGitDemand();
+    }
+    private void releaseGitDemand(){
+        if(gitEntry!=null){git.detach(this,gitEntry);gitEntry=null;}
+        gitView.clear();
+    }
     /** EDT entry point for a verified acquisition coordinator. */
     void bindGitChanges(GitChangeRequests.Subscription subscription, GitChangeContext context){
-        if(!gitDemand()||editor.isDisposed()||project.isDisposed()||(subscription!=null&&(context==null||context.project!=project||context.document!=document||context.file!=FileDocumentManager.getInstance().getFile(document)))){
+        if(!gitDemand()||editor.isDisposed()||project.isDisposed()||(subscription!=null&&context!=null&&(context.project!=project||context.document!=document||context.file!=FileDocumentManager.getInstance().getFile(document)))){
             if(subscription!=null)subscription.close();gitView.clear();
         }else gitView.bind(subscription,context);
         repaint();
     }
     private GitChangeLayout gitLayout(){
-        return gitDemand()&&!editor.isDisposed()&&!project.isDisposed()?gitView.layout(document.getModificationStamp(),document.getTextLength(),document.getLineCount(),mapWidth(),mapHeight()):null;
+        if(!gitDemand()||gitEntry==null||!gitEntry.visible()||editor.isDisposed()||project.isDisposed())return null;
+        GitChangeLayout layout=gitView.layout(document.getModificationStamp(),document.getTextLength(),document.getLineCount(),mapWidth(),mapHeight());
+        return gitEntry.visible()?layout:null;
     }
     private void updateSize(){
         int content=MinimapLayout.panelWidth(options.minimap,options.width,markerRail,options.expanded?LABEL_WIDTH:COMPACT_WIDTH);
@@ -323,5 +341,5 @@ final class CodeTabsPanel extends JComponent {
         }},"Navigate to "+symbol.name,null);
     }
     private void clearFlash(){if(flash!=null&&!editor.isDisposed()&&flash.isValid()){editor.getMarkupModel().removeHighlighter(flash);}flash=null;}
-    void close(){closed=true;gitView.clear();scanTimer.stop();flashTimer.stop();themeTimer.stop();clearFlash();document.removeDocumentListener(changes);editor.getCaretModel().removeCaretListener(caret);editor.getScrollingModel().removeVisibleAreaListener(scroll);ToolTipManager.sharedInstance().unregisterComponent(this);overview=null;symbols=Collections.emptyList();filtered=Collections.emptyList();groups=Collections.emptyList();}
+    void close(){closed=true;releaseGitDemand();scanTimer.stop();flashTimer.stop();themeTimer.stop();clearFlash();document.removeDocumentListener(changes);editor.getCaretModel().removeCaretListener(caret);editor.getScrollingModel().removeVisibleAreaListener(scroll);ToolTipManager.sharedInstance().unregisterComponent(this);overview=null;symbols=Collections.emptyList();filtered=Collections.emptyList();groups=Collections.emptyList();}
 }
