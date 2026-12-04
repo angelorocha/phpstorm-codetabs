@@ -1,0 +1,28 @@
+$primary: #333;
+@mixin flex-center {
+    display: flex;
+    justify-content: center;
+}
+@function spacing($size) {
+    @return $size * 8px;
+}
+%base { padding: 0; }
+.container,
+.wrapper {
+    $local: 1;
+    color: $primary;
+    font: { size: 16px; weight: bold; }
+    .navigation {
+        @include flex-center;
+        &:hover { opacity: .8; }
+    }
+    .item-#{$local} { width: 1px; }
+}
+@media (max-width: 768px) {
+    .container { width: 90%; }
+}
+@keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+// .ignored { color: red; }

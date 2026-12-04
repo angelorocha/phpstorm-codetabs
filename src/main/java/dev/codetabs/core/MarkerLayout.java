@@ -48,8 +48,10 @@ public final class MarkerLayout {
     public static Symbol active(List<Symbol> symbols, int offset) {
         Symbol best = null;
         for (Symbol symbol : symbols) {
-            if (symbol.offset > offset) break;
-            if (offset < symbol.endOffset && (best == null || symbol.offset >= best.offset)) best = symbol;
+            if (symbol.startOffset <= offset && offset < symbol.endOffset &&
+                (best == null || symbol.startOffset > best.startOffset ||
+                 (symbol.startOffset == best.startOffset &&
+                  ((symbol.legacy && best.legacy) || symbol.endOffset <= best.endOffset)))) best = symbol;
         }
         return best;
     }
