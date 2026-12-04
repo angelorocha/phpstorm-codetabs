@@ -5,11 +5,17 @@ import com.intellij.openapi.command.CommandProcessor;
 import com.intellij.openapi.editor.*;
 import com.intellij.openapi.editor.event.*;
 import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.editor.markup.*;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.options.ShowSettingsUtil;
+import dev.codetabs.core.GitChangeLayout;
 import dev.codetabs.core.MarkerLayout;
+import dev.codetabs.ide.git.GitChangeContext;
+import dev.codetabs.ide.git.GitChangeOverlay;
+import dev.codetabs.ide.git.GitChangeRequests;
+import dev.codetabs.ide.git.GitChangeView;
 import dev.codetabs.core.MinimapLayout;
 import dev.codetabs.core.Options;
 import dev.codetabs.core.Symbol;
@@ -40,8 +46,11 @@ final class CodeTabsPanel extends JComponent {
     private RangeHighlighter flash;
     private final Timer scanTimer, flashTimer, themeTimer;
     private final ViewToolbar toolbar;
+    private final GitChangeCoordinator git;
+    private GitChangeCoordinator.Entry gitEntry;
+    private final GitChangeView gitView = new GitChangeView();
     private final DocumentListener changes = new DocumentListener() {
-        public void beforeDocumentChange(DocumentEvent event) { }
+        public void beforeDocumentChange(DocumentEvent event) { if(gitEntry!=null)gitEntry.signal(true); }
         public void documentChanged(DocumentEvent event) {
             scanGeneration++; retries=0; dirty=true; renderedStamp=Long.MIN_VALUE;
             symbols=Collections.emptyList(); filter(); clearFlash();
@@ -57,7 +66,8 @@ final class CodeTabsPanel extends JComponent {
     private final VisibleAreaListener scroll = new VisibleAreaListener() {
         public void visibleAreaChanged(VisibleAreaEvent event) { if(options.minimap) repaint(); }
     };
-    CodeTabsPanel(EditorEx initialEditor, Options initialOptions) {
+    CodeTabsPanel(EditorEx initialEditor, Options initialOptions, GitChangeCoordinator git) {
+        this.git=git;
         this.editor=initialEditor;
         this.document=initialEditor.getDocument();
         this.project=initialEditor.getProject();
@@ -95,6 +105,9 @@ final class CodeTabsPanel extends JComponent {
         addMouseListener(mouse);addMouseMotionListener(mouse);addMouseWheelListener(mouse);
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"symbols");
         getActionMap().put("symbols",new AbstractAction(){public void actionPerformed(ActionEvent e){if(options.bookmarks&&!filtered.isEmpty())showSymbols(filtered,getWidth()/2,contentTop());}});
+        addHierarchyListener(new HierarchyListener(){public void hierarchyChanged(HierarchyEvent event){
+            if((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0) syncGitDemand();
+        }});
         updateSize();
     }
     void start(){
@@ -102,12 +115,15 @@ final class CodeTabsPanel extends JComponent {
         editor.getScrollingModel().addVisibleAreaListener(scroll);
         if(options.bookmarks)scanTimer.start();
         themeTimer.start();
+        syncGitDemand();
     }
     void updateOptions(Options next){
         if(options.same(next))return;
+        if(options.sameExceptGitChanges(next)){options=next.copy();syncGitDemand();repaint();return;}
         boolean bookmarksChanged=options.bookmarks!=next.bookmarks;
         boolean mapChanged=options.minimap!=next.minimap||options.width!=next.width;
         options=next.copy();
+        syncGitDemand();
         if(bookmarksChanged){
             scanGeneration++;retries=0;dirty=true;scanTimer.stop();
             symbols=Collections.emptyList();markerRail=false;clearFlash();
@@ -117,6 +133,28 @@ final class CodeTabsPanel extends JComponent {
             dragging=false;overview=null;renderFailed=false;renderedStamp=Long.MIN_VALUE;
         }
         toolbar.sync(options);filter();repaint();
+    }
+    private boolean gitDemand(){return !closed&&options.enabled&&options.minimap&&options.gitChanges;}
+    private void syncGitDemand(){
+        if(gitDemand()&&isShowing()&&!editor.isDisposed()&&!project.isDisposed()){
+            if(gitEntry==null)gitEntry=git.attach(this,project,document);
+        }else releaseGitDemand();
+    }
+    private void releaseGitDemand(){
+        if(gitEntry!=null){git.detach(this,gitEntry);gitEntry=null;}
+        gitView.clear();
+    }
+    /** EDT entry point for a verified acquisition coordinator. */
+    void bindGitChanges(GitChangeRequests.Subscription subscription, GitChangeContext context){
+        if(!gitDemand()||editor.isDisposed()||project.isDisposed()||(subscription!=null&&context!=null&&(context.project!=project||context.document!=document||context.file!=FileDocumentManager.getInstance().getFile(document)))){
+            if(subscription!=null)subscription.close();gitView.clear();
+        }else gitView.bind(subscription,context);
+        repaint();
+    }
+    private GitChangeLayout gitLayout(){
+        if(!gitDemand()||gitEntry==null||!gitEntry.visible()||editor.isDisposed()||project.isDisposed())return null;
+        GitChangeLayout layout=gitView.layout(document.getModificationStamp(),document.getTextLength(),document.getLineCount(),mapWidth(),mapHeight());
+        return gitEntry.visible()?layout:null;
     }
     private void updateSize(){
         int content=MinimapLayout.panelWidth(options.minimap,options.width,markerRail,options.expanded?LABEL_WIDTH:COMPACT_WIDTH);
@@ -208,6 +246,7 @@ final class CodeTabsPanel extends JComponent {
                     g.setColor(new Color(tint.getRed(),tint.getGreen(),tint.getBlue(),42));g.fillRect(1,y1,mw-2,h);
                     g.setColor(blend(background,tint,.72));g.drawRect(1,y1,mw-3,Math.max(0,h-1));
                 }
+                GitChangeOverlay.paint(g,gitLayout(),mw,top,dark());
             }
             if(!options.bookmarks||!markerRail)return;
             groups=MarkerLayout.layout(filtered,lines,markerHeight(),BADGE);
@@ -234,7 +273,11 @@ final class CodeTabsPanel extends JComponent {
     private MarkerLayout.Group hit(int x,int y){if(!options.bookmarks||!markerRail||x<mapWidth()||x>=getWidth())return null;for(MarkerLayout.Group group:groups)if(y>=contentTop()+group.top&&y<contentTop()+group.top+group.height)return group;return null;}
     public String getToolTipText(MouseEvent e){
         MarkerLayout.Group group=hit(e.getX(),e.getY());
-        if(group==null)return mapHit(e.getX(),e.getY())?"Click or drag to scroll — line "+(1+MinimapLayout.lineForY(e.getY()-contentTop(),document.getLineCount(),mapHeight())):null;
+        if(group==null){
+            if(!mapHit(e.getX(),e.getY()))return null;
+            String hint="Click or drag to scroll — line "+(1+MinimapLayout.lineForY(e.getY()-contentTop(),document.getLineCount(),mapHeight()));
+            return GitChangeOverlay.tooltip(gitLayout(),mapWidth(),contentTop(),e.getX(),e.getY(),hint);
+        }
         if(group.symbols.size()>1)return group.symbols.size()+" declarations — click to choose";
         Symbol s=group.symbols.get(0);return options.preview?"<html><b>"+escape(s.name)+"</b> — line "+(s.line+1)+"<br>"+escape(s.signature)+"</html>":s.name+" — line "+(s.line+1);
     }
@@ -254,17 +297,27 @@ final class CodeTabsPanel extends JComponent {
         JPopupMenu menu=new JPopupMenu();
         Options current=Settings.load();
         final JCheckBoxMenuItem mini=new JCheckBoxMenuItem("Show minimap",current.minimap);
+        final JCheckBoxMenuItem gitChanges=new JCheckBoxMenuItem("Show Git changes",current.gitChanges);
+        gitChanges.setToolTipText("Highlight uncommitted changes in the minimap when Git integration is available.");
+        gitChanges.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.gitChanges=gitChanges.isSelected();Settings.save(o);}});
         final JCheckBoxMenuItem bookmarks=new JCheckBoxMenuItem("Show semantic bookmarks",current.bookmarks);
         final JCheckBoxMenuItem names=new JCheckBoxMenuItem("Show method names",current.expanded);
         mini.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=mini.isSelected();Settings.save(o);}});
         bookmarks.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.bookmarks=bookmarks.isSelected();Settings.save(o);}});
         names.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.expanded=names.isSelected();Settings.save(o);}});
-        menu.add(mini);menu.add(bookmarks);menu.add(names);menu.addSeparator();
+        menu.add(mini);menu.add(gitChanges);
+        menu.add(bookmarks);menu.add(names);menu.addSeparator();
         JMenuItem settings=new JMenuItem("CodeTabs settings");
         settings.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){ShowSettingsUtil.getInstance().showSettingsDialog(project,"CodeTabs");}});
         JMenuItem defaults=new JMenuItem("Restore default view");
-        defaults.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=true;o.bookmarks=true;o.expanded=true;Settings.save(o);}});
-        menu.add(settings);menu.add(defaults);menu.addSeparator();
+        defaults.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.minimap=true;o.bookmarks=true;o.expanded=true;o.gitChanges=true;Settings.save(o);}});
+        menu.add(settings);menu.add(defaults);
+        if(gitDemand()&&GitFixtureDiagnostics.available(editor)){
+            JMenuItem diagnostic=new JMenuItem("Run Git fixture diagnostics");
+            diagnostic.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){GitFixtureDiagnostics.run(editor,CodeTabsPanel.this);}});
+            menu.add(diagnostic);
+        }
+        menu.addSeparator();
         JMenuItem hide=new JMenuItem("Hide CodeTabs");
         hide.addActionListener(new ActionListener(){public void actionPerformed(ActionEvent e){Options o=Settings.load();o.enabled=false;Settings.save(o);}});
         menu.add(hide);menu.show(anchor,x,y);
@@ -289,5 +342,5 @@ final class CodeTabsPanel extends JComponent {
         }},"Navigate to "+symbol.name,null);
     }
     private void clearFlash(){if(flash!=null&&!editor.isDisposed()&&flash.isValid()){editor.getMarkupModel().removeHighlighter(flash);}flash=null;}
-    void close(){closed=true;scanTimer.stop();flashTimer.stop();themeTimer.stop();clearFlash();document.removeDocumentListener(changes);editor.getCaretModel().removeCaretListener(caret);editor.getScrollingModel().removeVisibleAreaListener(scroll);ToolTipManager.sharedInstance().unregisterComponent(this);overview=null;symbols=Collections.emptyList();filtered=Collections.emptyList();groups=Collections.emptyList();}
+    void close(){closed=true;releaseGitDemand();scanTimer.stop();flashTimer.stop();themeTimer.stop();clearFlash();document.removeDocumentListener(changes);editor.getCaretModel().removeCaretListener(caret);editor.getScrollingModel().removeVisibleAreaListener(scroll);ToolTipManager.sharedInstance().unregisterComponent(this);overview=null;symbols=Collections.emptyList();filtered=Collections.emptyList();groups=Collections.emptyList();}
 }

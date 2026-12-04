@@ -8,7 +8,7 @@ import java.awt.*;
 
 public final class CodeTabsConfigurable implements Configurable {
     private JPanel panel;
-    private JCheckBox enabled, minimap, bookmarks, expanded, privateMethods, types, preview;
+    private JCheckBox enabled, minimap, bookmarks, expanded, privateMethods, types, preview, gitChanges;
     private JSpinner width;
     private JComboBox density;
     public String getDisplayName() { return "CodeTabs"; }
@@ -17,6 +17,8 @@ public final class CodeTabsConfigurable implements Configurable {
         panel = new JPanel(new GridBagLayout());
         enabled = new JCheckBox("Enable CodeTabs");
         minimap = new JCheckBox("Show code minimap");
+        gitChanges = new JCheckBox("Show Git changes");
+        gitChanges.setToolTipText("Highlight uncommitted changes in the minimap when Git integration is available.");
         bookmarks = new JCheckBox("Show semantic bookmarks");
         expanded = new JCheckBox("Show names on tabs");
         privateMethods = new JCheckBox("Show private methods");
@@ -25,7 +27,7 @@ public final class CodeTabsConfigurable implements Configurable {
         width = new JSpinner(new SpinnerNumberModel(84, 48, 180, 4));
         GridBagConstraints c = new GridBagConstraints(); c.gridx = 0; c.anchor = GridBagConstraints.WEST;
         c.insets = new Insets(4, 8, 4, 8); c.weightx = 1; c.fill = GridBagConstraints.HORIZONTAL;
-        for (JCheckBox box : new JCheckBox[]{enabled,minimap,bookmarks,expanded,privateMethods,types,preview}) { c.gridy++; panel.add(box,c); }
+        for (JCheckBox box : new JCheckBox[]{enabled,minimap,gitChanges,bookmarks,expanded,privateMethods,types,preview}) { c.gridy++; panel.add(box,c); }
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         row.add(new JLabel("Minimap width (px):  ")); row.add(width); c.gridy++; panel.add(row,c);
         density = new JComboBox(new String[]{"Essential", "Detailed"});
@@ -66,10 +68,10 @@ public final class CodeTabsConfigurable implements Configurable {
     private Options read() {
         Options o = new Options(); o.enabled=enabled.isSelected(); o.minimap=minimap.isSelected(); o.bookmarks=bookmarks.isSelected();
         o.expanded=expanded.isSelected(); o.privateMethods=privateMethods.isSelected(); o.types=types.isSelected();
-        o.preview=preview.isSelected(); o.detailed=density.getSelectedIndex()==1; o.width=((Number)width.getValue()).intValue(); return o;
+        o.gitChanges=gitChanges.isSelected(); o.preview=preview.isSelected(); o.detailed=density.getSelectedIndex()==1; o.width=((Number)width.getValue()).intValue(); return o;
     }
     private void fill(Options o) {
-        enabled.setSelected(o.enabled); minimap.setSelected(o.minimap); bookmarks.setSelected(o.bookmarks); expanded.setSelected(o.expanded);
+        enabled.setSelected(o.enabled); minimap.setSelected(o.minimap); gitChanges.setSelected(o.gitChanges); bookmarks.setSelected(o.bookmarks); expanded.setSelected(o.expanded);
         privateMethods.setSelected(o.privateMethods); types.setSelected(o.types); preview.setSelected(o.preview); width.setValue(o.width); density.setSelectedIndex(o.detailed?1:0);
     }
     public boolean isModified() { return panel != null && !read().same(Settings.load()); }

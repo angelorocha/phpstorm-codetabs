@@ -52,8 +52,44 @@ tasks.register('semanticProviderTest', JavaExec) {
     mainClass.set('dev.codetabs.core.SemanticProviderTest')
     javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
 }
+tasks.register('gitChangeTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.GitChangeTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.register('gitChangeRequestsTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.GitChangeRequestsTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.register('gitNativeProbeTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.GitNativeProbeTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.register('gitNativeRangesTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.GitNativeRangesTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.register('nativeTopicAccessTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.NativeTopicAccessTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
+tasks.register('nativeRecoveryTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('dev.codetabs.core.NativeRecoveryTest')
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) })
+}
 // CoreTest also runs the headless ViewToolbarTest suite.
-tasks.named('check') { dependsOn 'coreTest', 'semanticProviderTest' }
+tasks.named('check') { dependsOn 'coreTest', 'semanticProviderTest', 'gitChangeTest', 'gitChangeRequestsTest', 'gitNativeProbeTest', 'gitNativeRangesTest', 'nativeTopicAccessTest', 'nativeRecoveryTest' }
 
 tasks.register('buildPlugin', Zip) {
     dependsOn 'jar'

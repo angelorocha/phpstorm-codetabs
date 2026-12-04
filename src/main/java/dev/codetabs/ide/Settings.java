@@ -12,6 +12,7 @@ final class Settings {
         o.enabled = flag(p, "enabled", true);
         o.minimap = flag(p, "minimap", true);
         o.bookmarks = flag(p, "bookmarks", true);
+        o.gitChanges = flag(p, "gitChanges", true);
         o.expanded = flag(p, "expanded", true);
         o.privateMethods = flag(p, "privateMethods", true);
         o.types = flag(p, "types", true);
@@ -30,6 +31,7 @@ final class Settings {
         p.setValue(PREFIX + "enabled", Boolean.toString(o.enabled));
         p.setValue(PREFIX + "minimap", Boolean.toString(o.minimap));
         p.setValue(PREFIX + "bookmarks", Boolean.toString(o.bookmarks));
+        p.setValue(PREFIX + "gitChanges", Boolean.toString(o.gitChanges));
         p.setValue(PREFIX + "expanded", Boolean.toString(o.expanded));
         p.setValue(PREFIX + "privateMethods", Boolean.toString(o.privateMethods));
         p.setValue(PREFIX + "types", Boolean.toString(o.types));

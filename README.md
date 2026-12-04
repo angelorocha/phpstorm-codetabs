@@ -40,6 +40,10 @@ Use **Settings > Editor > CodeTabs** to adjust the panel, switch to compact mode
 
 Choose **Semantic bookmark density** in the native settings. Detailed (the default) includes nested JavaScript callables, nested stylesheet selectors and HTML elements with literal IDs. Essential focuses on major declarations and structural landmarks. PHP and the existing TypeScript behavior are unaffected by density. Language recognition depends on the installed IDE language PSI; unsupported syntax retains the generic minimap where available.
 
+### Git change navigation availability
+
+**Show Git changes** enables automatic added (green), modified (blue) and deleted (red) indicators for eligible tracked files when the installed IDE exposes the compatible native changelist or simple line-status tracker. The strip is independent of the semantic bookmarks and syntax minimap. Hover over an indicator for its line information. Unsupported trackers, missing or mismatched pinned HEAD content or revision metadata and unavailable native services leave the minimap unchanged. The staging-area-specific tracker, new files and uncertain rename or line-ending cases are not supported by this adapter. Runtime verification of automatic acquisition and event delivery is pending.
+
 ## Compatibility
 
 The installation descriptor declares platform build `133` as its lower bound, with no upper build limit. The build targets the Java 6 bytecode format to accommodate historical IDE runtimes. The intended compatibility range starts with the 2014 PhpStorm generation; it is not a claim that every release has been tested.

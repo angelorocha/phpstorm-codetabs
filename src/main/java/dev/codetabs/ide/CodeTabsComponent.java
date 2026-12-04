@@ -18,6 +18,7 @@ import java.util.*;
 public final class CodeTabsComponent implements ApplicationComponent {
     private static CodeTabsComponent instance;
     private final Map<Editor, CodeTabsPanel> panels = new IdentityHashMap<Editor, CodeTabsPanel>();
+    private final GitChangeCoordinator git = new GitChangeCoordinator();
     private final Disposable lifetime = Disposer.newDisposable();
     private volatile boolean disposed;
     public String getComponentName() { return "CodeTabs"; }
@@ -58,7 +59,7 @@ public final class CodeTabsComponent implements ApplicationComponent {
         if (!(host.getLayout() instanceof BorderLayout)) return;
         BorderLayout layout = (BorderLayout) host.getLayout();
         if (layout.getLayoutComponent(BorderLayout.EAST) != null || layout.getLayoutComponent(BorderLayout.LINE_END) != null) return;
-        CodeTabsPanel panel = new CodeTabsPanel((EditorEx) editor, options);
+        CodeTabsPanel panel = new CodeTabsPanel((EditorEx) editor, options, git);
         panels.put(editor, panel);
         host.add(panel, BorderLayout.EAST);
         host.revalidate(); host.repaint();
@@ -84,6 +85,7 @@ public final class CodeTabsComponent implements ApplicationComponent {
         Disposer.dispose(lifetime);
         Runnable close = new Runnable() { public void run() {
             for (Editor editor : new ArrayList<Editor>(panels.keySet())) detach(editor);
+            git.close();
         }};
         if (SwingUtilities.isEventDispatchThread()) close.run(); else SwingUtilities.invokeLater(close);
         if (instance == this) instance = null;

@@ -35,18 +35,18 @@ Gradle discovers JDK 8 through its toolchain configuration; if necessary, pass `
 
 The distribution is written to `build/distributions/CodeTabs-<version>.zip`.
 
-To run the dependency-free core, semantic provider and headless Swing toolbar tests without the IDE SDK or Gradle:
+To run the dependency-free core, semantic provider, headless Swing toolbar, Git range/overlay and acquisition state tests without the IDE SDK or Gradle:
 
 ```sh
 bash scripts/test-core.sh
 ```
 
-The semantic provider tests use synthetic syntax nodes to exercise rule selection, density and coordinates. They do not validate the IDE parser or the PSI adapter. Use the language fixtures and compatibility checklist for runtime acceptance.
+The semantic provider tests use synthetic syntax nodes to exercise rule selection, density and coordinates. They do not validate the IDE parser or the PSI adapter. The Git component tests use validated synthetic ranges, normalized text pairs and a fake clock; they do not validate native Git acquisition or IDE event delivery. Use the language fixtures and compatibility checklist for runtime acceptance.
 
 To validate a compiled installation archive:
 
 ```sh
-python3 scripts/verify-package.py build/distributions/CodeTabs-1.2.0.zip 1.2.0
+python3 scripts/verify-package.py build/distributions/CodeTabs-1.3.0.zip 1.3.0
 ```
 
 ## GitHub Actions
@@ -66,3 +66,15 @@ For a new repository, copy the contents of the source archive to its root (inclu
 4. Confirm the generated tag, release assets and checksum. Never reuse a released version for changed source code.
 
 The Gradle resource processing step inserts the version into `plugin.xml`; the same value determines the package filename, tag and release title.
+
+## Modern SDK contract
+
+The separate **Modern SDK contract** workflow is read-only and does not create a release. It obtains the PhpStorm 2026.1.4 distribution, verifies its archive checksum and checks its build identifier (PS-261.26222.71). It records public JVM signatures and compiles a separate Java contract for native VCS access. The contract is not part of the plugin JAR and does not alter the historical SDK or Java 6 target.
+
+To run it against an extracted matching IDE with JDK 21 and Python 3.9 or later:
+
+```sh
+python3 scripts/verify-modern-sdk.py /path/to/phpstorm build/modern-contract
+```
+
+A successful contract compilation verifies API availability only. It does not verify plugin classloader visibility, receiver behavior, automatic acquisition, Git semantics, rendering or event delivery. Runtime acceptance remains required before release.

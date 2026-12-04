@@ -42,6 +42,12 @@ The toolbar is a Swing child of the navigation panel, with a fixed 24-pixel cont
 
 The panel keeps scroll and caret changes separate from document changes, so navigation does not trigger a new PSI traversal. Timers and listeners are removed when an editor closes or CodeTabs is disabled.
 
+## Git change components
+
+`core.GitChangeRange` and `core.GitChangeSnapshot` validate current logical intervals and explicit deletion boundaries, independently of native VCS APIs. `core.GitChangeLayout` projects validated ranges using `MinimapLayout`, calculates collision masks and indexes a bounded number of tooltip representatives per row. `ide.git.GitChangeOverlay` paints the projected data without consulting VCS or changing the syntax bitmap.
+
+`ide.git.GitChangeContext` and `ide.git.GitChangeRequests` represent comparison identity and bounded acquisition state, including shared subscriptions, generation invalidation, concurrency limits and readiness retries. They do not create native listeners, timers or workers. The application-owned `GitChangeCoordinator` admits visible editor demand, shares subscriptions by project and document, schedules bounded worker requests and publishes only current results. Native callbacks invalidate an epoch and enqueue an EDT refresh; they never read ranges. `NativeGitProvider` uses optional reflective access to the existing changelist or simple tracker and cached Git revision metadata, and rejects unsupported tracker kinds and mismatched paths or revisions. It resolves changelist readiness on the public base or extended API and requires a pinned native revision cache hit whose decoded text matches the tracker base before accepting native ranges. No revision is loaded by the adapter. `GitNativeRanges` validates native coordinates against the normalized document and cached base, without computing a diff. The Git preference remains independent of semantic and minimap preferences. The adapter relies on the native tracker's base lifecycle and event delivery, which require runtime verification.
+
 ## Privacy
 
 The plugin operates on the local document and the existing IDE models. It does not open network connections automatically, send telemetry, collect analytics, read credentials or modify source code. Author links open in the system browser only on explicit user action. Preferences are stored by the IDE's PropertiesComponent. Build-time network access is used only for build tooling and SDK retrieval.

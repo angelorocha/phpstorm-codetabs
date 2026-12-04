@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.3.0]
+
+### Added
+
+- Immutable Git change ranges, bounded minimap projection and an independent Swing overlay renderer with collision-aware lanes and tooltips.
+- A bounded acquisition state machine with explicit comparison provenance, generation invalidation, shared document subscriptions and readiness limits.
+- Persistent `Show Git changes` preference and dependency-free tests for the Git change components.
+- Automatic native changelist tracker acquisition, shared editor subscriptions and event-driven overlay refresh for eligible tracked files.
+- Validation of cached revision identity and native range coordinates before publication.
+
+### Fixed
+
+- Resolve native tracker event subscriptions through the manager API and support public Kotlin companion topic access.
+- Expose the current Git acquisition state in the options menu without reading file contents or contacting Git during menu rendering.
+
+### Availability
+
+- Native acquisition is enabled for the compatible changelist tracker only. Staging-area-specific trackers, new files, uncertain paths and ambiguous ranges are suppressed. Automatic acquisition and event delivery require IDE runtime verification before release.
+- The existing semantic navigation and minimap remain independent of these components.
+
 ## [1.2.0]
 
 ### Added
