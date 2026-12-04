@@ -1,6 +1,7 @@
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vcs.*;
 import com.intellij.openapi.vcs.changes.*;
 import com.intellij.openapi.vcs.ex.*;
@@ -64,8 +65,10 @@ final class NativeApiContract {
         manager.addTrackerListener(managerListener, lifetime);
         if (tracker instanceof ChangelistsLocalLineStatusTracker)
             ((ChangelistsLocalLineStatusTracker) tracker).addListener(trackerListener, lifetime);
-        if (tracker instanceof SimpleLocalLineStatusTracker)
-            ((SimpleLocalLineStatusTracker) tracker).addListener(trackerListener, lifetime);
+        if (tracker instanceof SimpleLocalLineStatusTracker) {
+            tracker.addListener(trackerListener);
+            Disposer.register(lifetime, () -> tracker.removeListener(trackerListener));
+        }
         MessageBusConnection connection = project.getMessageBus().connect(lifetime);
         connection.subscribe(ChangeListListener.TOPIC, changes);
         connection.subscribe(FileStatusListener.TOPIC, statuses);

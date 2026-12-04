@@ -2,8 +2,10 @@ package dev.codetabs.ide;
 
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
 import dev.codetabs.core.GitChangeSnapshot;
 import dev.codetabs.ide.git.GitChangeContext;
@@ -227,8 +229,31 @@ final class NativeGitProvider {
 
     static void listenTracker(Object tracker, Disposable lifetime, Runnable callback) throws Exception {
         Class<?> listener = type(VCS + "ex.LineStatusTrackerListener");
-        Class<?> owner = type(SIMPLE_TRACKER.equals(tracker.getClass().getName()) ? SIMPLE_TRACKER : TRACKER);
-        invoke(owner, tracker, "addListener", new Class<?>[]{listener, Disposable.class}, proxy(listener, callback), lifetime);
+        final Object subscription = proxy(listener, callback);
+        if (SIMPLE_TRACKER.equals(tracker.getClass().getName())) {
+            Class<?> owner = type(TRACKER_API);
+            final Object target = tracker;
+            // Resolve both methods before subscribing. The simple tracker has no lifetime overload.
+            Method add = NativeMethodAccess.resolve(owner, "addListener", listener);
+            final Method remove = NativeMethodAccess.resolve(owner, "removeListener", listener);
+            call(add, target, subscription);
+            boolean registered = false;
+            try {
+                Disposer.register(lifetime, new Disposable() {
+                    public void dispose() {
+                        try { call(remove, target, subscription); }
+                        catch (IllegalAccessException failure) { Logger.getInstance(NativeGitProvider.class).warn("Unable to remove native tracker listener", failure); }
+                        catch (RuntimeException failure) { Logger.getInstance(NativeGitProvider.class).warn("Unable to remove native tracker listener", failure); }
+                        catch (LinkageError failure) { Logger.getInstance(NativeGitProvider.class).warn("Native tracker listener API unavailable", failure); }
+                    }
+                });
+                registered = true;
+            } finally {
+                if (!registered) call(remove, target, subscription);
+            }
+        } else {
+            invoke(type(TRACKER), tracker, "addListener", new Class<?>[]{listener, Disposable.class}, subscription, lifetime);
+        }
     }
 
     private static final class TopicAccessFailure extends Exception {
