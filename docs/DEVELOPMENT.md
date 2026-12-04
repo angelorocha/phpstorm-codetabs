@@ -66,3 +66,15 @@ For a new repository, copy the contents of the source archive to its root (inclu
 4. Confirm the generated tag, release assets and checksum. Never reuse a released version for changed source code.
 
 The Gradle resource processing step inserts the version into `plugin.xml`; the same value determines the package filename, tag and release title.
+
+## Modern SDK contract
+
+The separate **Modern SDK contract** workflow is read-only and does not create a release. It obtains the PhpStorm 2026.1.4 distribution, verifies its archive checksum and checks its build identifier (PS-261.26222.71). It records public JVM signatures and compiles a separate Java contract for native VCS access. The contract is not part of the plugin JAR and does not alter the historical SDK or Java 6 target.
+
+To run it against an extracted matching IDE with JDK 21 and Python 3.9 or later:
+
+```sh
+python3 scripts/verify-modern-sdk.py /path/to/phpstorm build/modern-contract
+```
+
+A successful contract compilation verifies API availability only. It does not verify plugin classloader visibility, receiver behavior, automatic acquisition, Git semantics, rendering or event delivery. Runtime acceptance remains required before release.

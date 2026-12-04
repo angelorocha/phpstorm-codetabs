@@ -9,7 +9,7 @@
         <p>Author: Angelo Rocha &mdash; <a href="https://angelorocha.com.br">Website</a> | <a href="https://www.linkedin.com/in/angelorocha/">LinkedIn</a></p>
         <p>Configure CodeTabs under Settings | Editor | CodeTabs.</p>
     ]]></description>
-    <change-notes><![CDATA[Automatic Git change indicators for eligible tracked files with a compatible native changelist tracker; persistent Git display preference. Unsupported native trackers and ambiguous comparisons leave the minimap unchanged. Runtime verification is pending. Existing semantic navigation remains independent.]]></change-notes>
+    <change-notes><![CDATA[Automatic Git change indicators for eligible tracked files with a compatible native changelist or simple tracker and verified cached HEAD content; persistent Git display preference. Unsupported native trackers and ambiguous comparisons leave the minimap unchanged. Runtime verification is pending. Existing semantic navigation remains independent.]]></change-notes>
     <idea-version since-build="133"/>
     <depends>com.intellij.modules.lang</depends>
     <application-components>

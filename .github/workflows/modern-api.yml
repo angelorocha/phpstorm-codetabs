@@ -1,0 +1,39 @@
+name: Modern SDK contract
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Obtain pinned PhpStorm SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://download.jetbrains.com/webide/PhpStorm-2026.1.4.tar.gz
+          mkdir -p "$RUNNER_TEMP/modern-sdk" "$RUNNER_TEMP/modern-report"
+          curl --fail --location --retry 2 "$url.sha256" -o "$RUNNER_TEMP/modern-report/archive.sha256"
+          curl --fail --location --retry 2 "$url" -o "$RUNNER_TEMP/phpstorm.tar.gz"
+          checksum=$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/modern-report/archive.sha256")
+          [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
+          printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/phpstorm.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/phpstorm.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/modern-sdk"
+      - name: Compile API contract and record binary signatures
+        run: python3 scripts/verify-modern-sdk.py "$RUNNER_TEMP/modern-sdk" "$RUNNER_TEMP/modern-report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modern-sdk-contract
+          path: |
+            ${{ runner.temp }}/modern-report/archive.sha256
+            ${{ runner.temp }}/modern-report/signatures.txt
+            ${{ runner.temp }}/modern-report/compile.txt
+          if-no-files-found: warn
